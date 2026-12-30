@@ -106,6 +106,8 @@ html, body, #app, #viewport {
 .driver-meta { display: flex; flex-direction: column; gap: 6px; }
 .surface-pill { font-size: 11px; font-weight: 700; padding: 4px 8px; border-radius: 4px; text-align: center; }
 .surf-road { background: rgba(92, 225, 230, 0.16); border: 1px solid var(--cyan); color: var(--cyan); }
+.surf-sand { background: rgba(242, 208, 128, 0.22); border: 1px solid #f2d080; color: #ffe9a8; }
+.surf-water { background: rgba(56, 178, 224, 0.24); border: 1px solid #38b2e0; color: #9ee8ff; }
 .surf-mud { background: rgba(255, 160, 48, 0.22); border: 1px solid var(--amber); color: var(--amber); }
 .surf-grass { background: rgba(77, 255, 136, 0.16); border: 1px solid var(--green); color: var(--green); }
 

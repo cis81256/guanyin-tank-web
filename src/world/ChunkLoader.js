@@ -139,6 +139,10 @@ export class ChunkLoader {
     this.turbines = [];
     this.clouds = [];
     this.traffic = [];
+    this.lighthouseBeam = null;
+    this.oceanTex = null;
+    this.surfMesh = null;
+    this.oceanTime = 0;
     this.cameraColliders = [];
     this.meta = null;
     this.buildingsData = [];
@@ -170,9 +174,11 @@ export class ChunkLoader {
 
     const roads = meta.roads || [];
     this._buildTerrain(orthoTex);
+    this._buildOceanAndBeach(meta);
     this._buildBridges(bridges);
     this._build3DRoads(roads);
     this._buildStreetFurniture(roads);
+    this._buildLighthouse(meta.lighthouse);
     this._buildVegetation(buildings, meta.enemySpawns || []);
     this._buildWindTurbines(meta.windTurbines || []);
     this._buildClouds();
@@ -234,10 +240,147 @@ export class ChunkLoader {
     const iz = Math.round(v * (height - 1));
     const idx = (iz * width + ix) * 4;
     const r = data[idx], g = data[idx + 1], b = data[idx + 2];
+    if (r > 180 && g > 170 && b < 100) return 'sand';
     if (r > 150) return 'road';
-    if (g > 235 && b > 235) return 'water';
+    if (g > 235 && b > 235 && r < 80) return 'water';
     if (g > 150) return 'mud';
     return 'grass';
+  }
+
+  /** Animated Taiwan Strait ocean + washing white shoreline surf + coastal tetrapods (消波塊) */
+  _buildOceanAndBeach(meta) {
+    const coastOffset = meta.coastOffset ?? -this.size * 0.28;
+    const wc = document.createElement('canvas');
+    wc.width = 256; wc.height = 256;
+    const wctx = wc.getContext('2d');
+    wctx.fillStyle = '#1b5d78';
+    wctx.fillRect(0, 0, 256, 256);
+    for (let y = 0; y < 256; y += 14) {
+      wctx.fillStyle = 'rgba(140, 215, 240, 0.22)';
+      wctx.fillRect(0, y, 256, 3);
+      wctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+      for (let x = (y * 7) % 64; x < 256; x += 64) wctx.fillRect(x, y + 1, 28, 2);
+    }
+    const oceanTex = new THREE.CanvasTexture(wc);
+    oceanTex.wrapS = oceanTex.wrapT = THREE.RepeatWrapping;
+    oceanTex.repeat.set(36, 36);
+    oceanTex.colorSpace = THREE.SRGBColorSpace;
+    this.oceanTex = oceanTex;
+
+    const seaMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(this.size * 1.6, this.size * 1.6),
+      new THREE.MeshStandardMaterial({
+        map: oceanTex,
+        color: 0x267494,
+        roughness: 0.16,
+        metalness: 0.45,
+        transparent: true,
+        opacity: 0.86,
+      }),
+    );
+    seaMesh.rotation.x = -Math.PI / 2;
+    seaMesh.position.set(-this.size * 0.35, 0.05, -this.size * 0.35);
+    this.group.add(seaMesh);
+
+    const fc = document.createElement('canvas');
+    fc.width = 256; fc.height = 64;
+    const fctx = fc.getContext('2d');
+    const grad = fctx.createLinearGradient(0, 0, 0, 64);
+    grad.addColorStop(0, 'rgba(255,255,255,0)');
+    grad.addColorStop(0.42, 'rgba(240,250,255,0.78)');
+    grad.addColorStop(0.65, 'rgba(255,255,255,0.92)');
+    grad.addColorStop(1, 'rgba(255,255,255,0)');
+    fctx.fillStyle = grad;
+    fctx.fillRect(0, 0, 256, 64);
+    const foamTex = new THREE.CanvasTexture(fc);
+    foamTex.wrapS = THREE.RepeatWrapping;
+    foamTex.repeat.set(28, 1);
+
+    const surf = new THREE.Mesh(
+      new THREE.PlaneGeometry(this.size * 1.45, 22),
+      new THREE.MeshBasicMaterial({ map: foamTex, transparent: true, opacity: 0.85, depthWrite: false }),
+    );
+    surf.rotation.order = 'YXZ';
+    surf.rotation.x = -Math.PI / 2;
+    surf.rotation.z = -Math.PI / 4;
+    const sc = coastOffset / Math.SQRT2;
+    surf.position.set(sc, 0.14, sc);
+    this.group.add(surf);
+    this.surfMesh = surf;
+    this.surfBase = sc;
+
+    const tetraGeo = new THREE.OctahedronGeometry(1.55, 0);
+    const tetraMat = new THREE.MeshStandardMaterial({ color: 0x8f928d, roughness: 0.92 });
+    const tetraCount = 56;
+    const tetraMesh = new THREE.InstancedMesh(tetraGeo, tetraMat, tetraCount);
+    tetraMesh.castShadow = true;
+    const m4 = new THREE.Matrix4(), p = new THREE.Vector3(), q = new THREE.Quaternion(), sv = new THREE.Vector3(1, 0.85, 1);
+    const e = new THREE.Euler();
+    let idx = 0;
+    for (let k = -28; k < 28; k++) {
+      if (Math.abs(k) < 5) continue;
+      const along = k * 14;
+      const dTarget = 18 + (k % 3) * 4;
+      const sSum = (coastOffset + dTarget) * Math.SQRT2;
+      const x = (sSum + along * Math.SQRT2) * 0.5;
+      const z = (sSum - along * Math.SQRT2) * 0.5;
+      if (Math.abs(x) > this.size * 0.48 || Math.abs(z) > this.size * 0.48) continue;
+      p.set(x, this.getGroundHeight(x, z) + 0.65, z);
+      e.set(k * 0.7, k * 1.1, k * 0.5);
+      q.setFromEuler(e);
+      m4.compose(p, q, sv);
+      tetraMesh.setMatrixAt(idx++, m4);
+    }
+    tetraMesh.count = idx;
+    tetraMesh.instanceMatrix.needsUpdate = true;
+    this.group.add(tetraMesh);
+  }
+
+  /** Baishajia Lighthouse (白沙岬燈塔) */
+  _buildLighthouse(lh) {
+    if (!lh) return;
+    const g = new THREE.Group();
+    const y = this.getGroundHeight(lh.x, lh.z);
+    g.position.set(lh.x, y, lh.z);
+
+    const whiteMat = new THREE.MeshStandardMaterial({ color: 0xf7f9fa, roughness: 0.55 });
+    const darkMat = new THREE.MeshStandardMaterial({ color: 0x262b30, roughness: 0.4, metalness: 0.6 });
+    const redRoofMat = new THREE.MeshStandardMaterial({ color: 0xa8382b, roughness: 0.78 });
+    const glassMat = new THREE.MeshBasicMaterial({ color: 0xfff3b0 });
+
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(4.2, 4.8, 3.0, 14), whiteMat);
+    base.position.y = 1.5; base.castShadow = true;
+    const tower = new THREE.Mesh(new THREE.CylinderGeometry(2.1, 3.6, 30, 16), whiteMat);
+    tower.position.y = 17.5; tower.castShadow = true;
+    const gallery = new THREE.Mesh(new THREE.CylinderGeometry(3.0, 2.7, 0.9, 16), darkMat);
+    gallery.position.y = 32.8;
+    const lantern = new THREE.Mesh(new THREE.CylinderGeometry(1.75, 1.75, 3.0, 12), glassMat);
+    lantern.position.y = 34.6;
+    const dome = new THREE.Mesh(new THREE.ConeGeometry(2.2, 2.4, 12), darkMat);
+    dome.position.y = 37.3;
+    g.add(base, tower, gallery, lantern, dome);
+
+    const beamPivot = new THREE.Group();
+    beamPivot.position.y = 34.6;
+    const beamGeo = new THREE.ConeGeometry(16, 140, 14, 1, true);
+    beamGeo.rotateX(Math.PI / 2);
+    beamGeo.translate(0, 0, -70);
+    const beamMat = new THREE.MeshBasicMaterial({ color: 0xffe896, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false });
+    const beam1 = new THREE.Mesh(beamGeo, beamMat);
+    const beam2 = new THREE.Mesh(beamGeo, beamMat);
+    beam2.rotation.y = Math.PI;
+    beamPivot.add(beam1, beam2);
+    g.add(beamPivot);
+    this.lighthouseBeam = beamPivot;
+
+    const house = new THREE.Mesh(new THREE.BoxGeometry(10, 4.2, 7.5), whiteMat);
+    house.position.set(10, 2.1, 4); house.castShadow = true;
+    const roof = new THREE.Mesh(new THREE.ConeGeometry(7.2, 2.4, 4), redRoofMat);
+    roof.rotation.y = Math.PI / 4;
+    roof.position.set(10, 5.4, 4);
+    g.add(house, roof);
+
+    this.group.add(g);
   }
 
   _buildTerrain(orthoTex) {
@@ -379,11 +522,12 @@ export class ChunkLoader {
       this.group.add(tg);
     }
 
-    // Green Taiwan Highway Signs (台15線 觀音區 / 草漯 / 白沙岬燈塔)
+    // Green Taiwan Highway & Coastal Attraction Signs
     const signs = [
-      { x: -10 * s + 9, z: 75 * s, ry: 0, l1: '台15線 觀音', l2: '▲ 草漯 / 濱海' },
-      { x: -10 * s - 9, z: -45 * s, ry: Math.PI, l1: '觀音工業區', l2: '◀ 白沙岬燈塔' },
-      { x: 95 * s, z: 16 * s, ry: -Math.PI / 2, l1: '觀音農田區', l2: '注意泥濘路面' },
+      { x: 18, z: 32, ry: Math.PI * 0.25, l1: '白沙岬燈塔 ▲', l2: '觀音海灘 500m' },
+      { x: -165, z: -135, ry: Math.PI * 0.25, l1: '台61線 西濱快速', l2: '◀ 草漯沙丘 | 觀音海灘 ▲' },
+      { x: 260, z: 220, ry: Math.PI * 0.25, l1: '台15線 觀音市區', l2: '農田泥濘區注意' },
+      { x: -455, z: -435, ry: Math.PI * 0.25, l1: '觀音海水浴場', l2: '前方海灘沙地' },
     ];
     for (const sg of signs) {
       const g = new THREE.Group();
@@ -514,7 +658,7 @@ export class ChunkLoader {
     tuftGeo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
 
     const grassMat = new THREE.MeshLambertMaterial({ map: gTex, alphaTest: 0.35, side: THREE.DoubleSide });
-    const maxGrass = 4500;
+    const maxGrass = 5500;
     const grassMesh = new THREE.InstancedMesh(tuftGeo, grassMat, maxGrass);
     const mat4 = new THREE.Matrix4();
     const pos = new THREE.Vector3();
@@ -524,11 +668,11 @@ export class ChunkLoader {
     const col = new THREE.Color();
 
     let count = 0;
-    for (let tries = 0; tries < 14000 && count < maxGrass; tries++) {
-      const x = (rand() - 0.5) * (this.size - 20);
-      const z = (rand() - 0.5) * (this.size - 20);
+    for (let tries = 0; tries < 18000 && count < maxGrass; tries++) {
+      const x = (rand() - 0.5) * (this.size - 24);
+      const z = (rand() - 0.5) * (this.size - 24);
       const surf = this.sampleSurface(x, z);
-      if (surf === 'road' || surf === 'water') continue;
+      if (surf === 'road' || surf === 'water' || surf === 'sand') continue;
       if (isBlocked(x, z, 2.5)) continue;
       const y = this.getGroundHeight(x, z);
       const sc = surf === 'mud' ? (0.8 + rand() * 0.55) : (0.95 + rand() * 0.9);
@@ -564,7 +708,7 @@ export class ChunkLoader {
       const z = (rand() - 0.5) * (this.size - 28);
       const surf = this.sampleSurface(x, z);
       if (surf !== 'grass' && Math.abs(x) < this.size * 0.36 && Math.abs(z) < this.size * 0.36) continue;
-      if (surf === 'road' || surf === 'water') continue;
+      if (surf === 'road' || surf === 'water' || surf === 'sand') continue;
       if (isBlocked(x, z, 7)) continue;
       const y = this.getGroundHeight(x, z);
       const sc = 0.8 + rand() * 0.85;
@@ -756,7 +900,19 @@ export class ChunkLoader {
   }
 
   update(dt) {
+    this.oceanTime += dt;
     for (const rotor of this.turbines) rotor.rotation.z -= dt * 1.15;
+    if (this.lighthouseBeam) this.lighthouseBeam.rotation.y += dt * 0.55;
+    if (this.oceanTex) {
+      this.oceanTex.offset.y -= dt * 0.14;
+      this.oceanTex.offset.x -= dt * 0.04;
+    }
+    if (this.surfMesh) {
+      const wash = Math.sin(this.oceanTime * 1.4) * 5.5;
+      this.surfMesh.position.x = this.surfBase + wash;
+      this.surfMesh.position.z = this.surfBase + wash;
+      this.surfMesh.material.opacity = 0.55 + Math.sin(this.oceanTime * 1.4) * 0.3;
+    }
 
     // Drift clouds across sky
     const bound = this.size * 0.95;

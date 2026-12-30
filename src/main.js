@@ -32,16 +32,16 @@ viewport.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xb9d2e8);
-scene.fog = new THREE.FogExp2(0xb9d2e8, 0.0012);
+scene.fog = new THREE.FogExp2(0xb9d2e8, 0.00068);
 
 const sky = new Sky();
-sky.scale.setScalar(4500);
+sky.scale.setScalar(6500);
 scene.add(sky);
 
 const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
 
-const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.3, 1800);
+const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.3, 2800);
 const hemi = new THREE.HemisphereLight(0xdff0ff, 0x4f6139, 0.95);
 scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xfff5e0, 2.3);

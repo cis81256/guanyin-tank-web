@@ -59,10 +59,11 @@ export class HudManager {
     this.el.rpmBar.style.width = `${Math.round(tank.rpmRatio * 100)}%`;
 
     const surfMap = {
-      road: { label: '柏油路 (100%)', cls: 'surf-road' },
+      road: { label: '柏油幹道 (100%)', cls: 'surf-road' },
+      sand: { label: '觀音海灘沙地 (68%)', cls: 'surf-sand' },
       mud: { label: '農田泥濘 (40%)', cls: 'surf-mud' },
-      water: { label: '灌溉水溝 (極高阻力)', cls: 'surf-mud' },
-      grass: { label: '草地土堤 (78%)', cls: 'surf-grass' },
+      water: { label: '濱海淺灘／水溝 (32%)', cls: 'surf-water' },
+      grass: { label: '草地防風林 (80%)', cls: 'surf-grass' },
     };
     const s = surfMap[tank.surface] || surfMap.grass;
     this.el.surface.textContent = s.label;
@@ -120,7 +121,7 @@ export class HudManager {
     const w = this.el.minimap.width, h = this.el.minimap.height;
     const cx = w * 0.5, cy = h * 0.5;
     const radarR = Math.min(w, h) * 0.48;
-    const viewMeters = 360; // 360m zoom radius around player on the 1000m map
+    const viewMeters = Math.min(540, chunk.size * 0.28); // crisp zoom radius around player
     const pxPerMeter = radarR / viewMeters;
 
     ctx.clearRect(0, 0, w, h);

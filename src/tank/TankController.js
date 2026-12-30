@@ -45,6 +45,8 @@ export class TankController {
     this.maxSpeedKmh = 0;
     this.mudParticles = [];
     this.mudMat = new THREE.MeshBasicMaterial({ color: 0x4e3922 });
+    this.sandMat = new THREE.MeshBasicMaterial({ color: 0xd6c092 });
+    this.foamMat = new THREE.MeshBasicMaterial({ color: 0xe6f7ff });
     this.mudAcc = 0;
 
     this.syncModel();
@@ -91,9 +93,10 @@ export class TankController {
   update(dt, input, canDrive = true) {
     this.surface = this.chunk.sampleSurface(this.pos.x, this.pos.z);
     const inMud = this.surface === 'mud' || this.surface === 'water';
+    const onSand = this.surface === 'sand';
 
-    const speedMul = this.surface === 'road' ? 1.0 : (this.surface === 'mud' ? 0.40 : (this.surface === 'water' ? 0.25 : 0.78));
-    const accelMul = inMud ? 0.50 : (this.surface === 'road' ? 1.0 : 0.82);
+    const speedMul = this.surface === 'road' ? 1.0 : (onSand ? 0.68 : (this.surface === 'mud' ? 0.40 : (this.surface === 'water' ? 0.32 : 0.80)));
+    const accelMul = inMud ? 0.50 : (onSand ? 0.76 : (this.surface === 'road' ? 1.0 : 0.85));
 
     const throttle = canDrive ? ((input.forward ? 1 : 0) - (input.backward ? 1 : 0)) : 0;
     const steer = canDrive ? ((input.left ? 1 : 0) - (input.right ? 1 : 0)) : 0;
@@ -111,9 +114,21 @@ export class TankController {
 
     const fx = -Math.sin(this.hullYaw);
     const fz = -Math.cos(this.hullYaw);
-    const halfBound = this.chunk.size * 0.5 - 6;
-    const nx = THREE.MathUtils.clamp(this.pos.x + fx * this.speed * dt, -halfBound, halfBound);
-    const nz = THREE.MathUtils.clamp(this.pos.z + fz * this.speed * dt, -halfBound, halfBound);
+    const halfBound = this.chunk.size * 0.5 - 8;
+    let nx = THREE.MathUtils.clamp(this.pos.x + fx * this.speed * dt, -halfBound, halfBound);
+    let nz = THREE.MathUtils.clamp(this.pos.z + fz * this.speed * dt, -halfBound, halfBound);
+
+    // Prevent driving into deep Taiwan Strait (allow shallow surf wading up to -28m past shoreline)
+    const coastOff = this.chunk.meta?.coastOffset;
+    if (coastOff != null) {
+      const dCoast = (nx + nz) * Math.SQRT1_2 - coastOff;
+      if (dCoast < -28) {
+        const push = (-28 - dCoast) * Math.SQRT1_2;
+        nx += push;
+        nz += push;
+        this.speed *= 0.6;
+      }
+    }
 
     const speedKmh = Math.abs(this.speed) * 3.6;
     if (speedKmh > this.maxSpeedKmh) this.maxSpeedKmh = speedKmh;
@@ -142,13 +157,15 @@ export class TankController {
     const groundY = this.chunk.getGroundHeight(this.pos.x, this.pos.z);
     this.pos.y = groundY - this.sink;
 
-    if (inMud && Math.abs(this.speed) > 0.6) {
-      this.mudTime += dt;
-      this.mudDist += Math.abs(this.speed) * dt;
+    if ((inMud || onSand) && Math.abs(this.speed) > 0.6) {
+      if (inMud) {
+        this.mudTime += dt;
+        this.mudDist += Math.abs(this.speed) * dt;
+      }
       this.mudAcc += dt * (8 + Math.abs(this.speed) * 3);
       while (this.mudAcc >= 1) {
         this.mudAcc -= 1;
-        this._spawnMudSpray(fx, fz);
+        this._spawnMudSpray(fx, fz, this.surface === 'water' ? this.foamMat : (onSand ? this.sandMat : this.mudMat));
       }
     }
 
@@ -178,10 +195,10 @@ export class TankController {
     this.audio?.update(dt, { speedKmh, rpmRatio: this.rpmRatio, throttle, surface: this.surface });
   }
 
-  _spawnMudSpray(fx, fz) {
+  _spawnMudSpray(fx, fz, mat = this.mudMat) {
     const rx = Math.cos(this.hullYaw), rz = -Math.sin(this.hullYaw);
     const side = Math.random() > 0.5 ? 1.8 : -1.8;
-    const m = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.22, 0.22), this.mudMat);
+    const m = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.24, 0.24), mat);
     m.position.set(
       this.pos.x - fx * 3.1 + rx * side + (Math.random() - 0.5) * 0.3,
       this.pos.y + 0.35,
