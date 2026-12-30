@@ -2,7 +2,7 @@
 <html lang="zh-Hant">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>桃園觀音 3D 雙人戰車模擬器 — Guanyin Tank Web MVP</title>
 </head>
 <body>
@@ -71,6 +71,29 @@
         </div>
         <div class="reload-track"><div id="reload-fill"></div></div>
         <div id="reload-text" class="reload-label">READY · APFSDS 穿甲</div>
+      </div>
+    </div>
+
+    <!-- 手機 / 平板觸控操作層（單指滑動環視或瞄準 + 左右拇指按鈕） -->
+    <div id="mobile-controls">
+      <div class="touch-drive-cluster">
+        <button class="touch-btn" id="touch-cruise" type="button" style="font-size:10px;">定速</button>
+        <button class="touch-btn" id="touch-fwd" type="button">▲</button>
+        <div></div>
+        <button class="touch-btn" id="touch-left" type="button">◀</button>
+        <button class="touch-btn" id="touch-stop" type="button" style="font-size:11px;">停</button>
+        <button class="touch-btn" id="touch-right" type="button">▶</button>
+        <div></div>
+        <button class="touch-btn" id="touch-rev" type="button">▼</button>
+        <div></div>
+      </div>
+
+      <div class="touch-action-cluster">
+        <div class="touch-sub-row">
+          <button class="touch-btn touch-btn-small" id="touch-view" type="button">視角</button>
+          <button class="touch-btn touch-btn-small" id="touch-role" type="button">換席</button>
+        </div>
+        <button class="touch-btn touch-btn-fire" id="touch-fire" type="button">FIRE 開火</button>
       </div>
     </div>
 

@@ -43,6 +43,32 @@ let timeLeft = MATCH_TIME;
 let netAcc = 0;
 
 const input = { forward: false, backward: false, left: false, right: false };
+let cruiseActive = false;
+const isTouchDevice = () => (
+  window.matchMedia('(pointer: coarse)').matches ||
+  'ontouchstart' in window ||
+  navigator.maxTouchPoints > 0 ||
+  window.innerWidth <= 960
+);
+const mobileControlsEl = document.getElementById('mobile-controls');
+const touchFireEl = document.getElementById('touch-fire');
+const touchCruiseEl = document.getElementById('touch-cruise');
+
+function syncMobileControlsVisibility() {
+  if (mobileControlsEl) {
+    mobileControlsEl.classList.toggle('active', isTouchDevice() && running);
+  }
+}
+
+function fireCurrentGun() {
+  if (!running || !tank) return;
+  audio.init();
+  const { pos, dir } = tank.getMuzzleWorld();
+  if (combat.fire(pos, dir, 'local', combat.ammo)) {
+    tank.shake = Math.max(tank.shake, 0.35);
+    mp.send({ type: 'fire', pos: pos.toArray(), dir: dir.toArray(), ammo: combat.ammo });
+  }
+}
 
 const mp = new Multiplayer(
   (msg) => handleNetMessage(msg),
@@ -128,6 +154,10 @@ async function boot() {
 function startMatch() {
   timeLeft = MATCH_TIME;
   running = true;
+  cruiseActive = false;
+  input.forward = input.backward = input.left = input.right = false;
+  touchCruiseEl?.classList.remove('cruise-on');
+  syncMobileControlsVisibility();
   if (mode === 'pvp') {
     const spawns = chunk.meta.pvpSpawns || [{ x: -12, z: 140, yaw: 0 }, { x: 96, z: -140, yaw: Math.PI }];
     const myIdx = role === 'driver' ? 0 : 1;
@@ -149,6 +179,10 @@ function startMatch() {
 function finishMatch() {
   if (!running) return;
   running = false;
+  cruiseActive = false;
+  input.forward = input.backward = input.left = input.right = false;
+  touchCruiseEl?.classList.remove('cruise-on');
+  syncMobileControlsVisibility();
   if (document.pointerLockElement) document.exitPointerLock?.();
   resultModal.show({
     mode,
@@ -193,18 +227,14 @@ function bindInputs() {
   let rmbDown = false;
   viewport.addEventListener('contextmenu', (e) => e.preventDefault());
   viewport.addEventListener('mousedown', (e) => {
-    if (!running) return;
+    if (!running || isTouchDevice()) return;
     audio.init();
     if (e.button === 2) rmbDown = true;
     if (e.button === 0 && role === 'gunner') {
       if (document.pointerLockElement !== viewport) {
         viewport.requestPointerLock?.();
       }
-      const { pos, dir } = tank.getMuzzleWorld();
-      if (combat.fire(pos, dir, 'local', combat.ammo)) {
-        tank.shake = Math.max(tank.shake, 0.35);
-        mp.send({ type: 'fire', pos: pos.toArray(), dir: dir.toArray(), ammo: combat.ammo });
-      }
+      fireCurrentGun();
     }
   });
   window.addEventListener('mouseup', (e) => { if (e.button === 2) rmbDown = false; });
@@ -217,10 +247,103 @@ function bindInputs() {
     }
   });
 
+  // 手機 / 平板觸控：單指滑動畫面（駕駛模式 360° 環視 / 射擊士模式砲塔瞄準）
+  let dragTouchId = null;
+  let dragLastX = 0;
+  let dragLastY = 0;
+  viewport.addEventListener('touchstart', (e) => {
+    if (!running) return;
+    audio.init();
+    for (const t of e.changedTouches) {
+      if (dragTouchId === null) {
+        dragTouchId = t.identifier;
+        dragLastX = t.clientX;
+        dragLastY = t.clientY;
+        break;
+      }
+    }
+  }, { passive: true });
+
+  viewport.addEventListener('touchmove', (e) => {
+    if (dragTouchId === null || !running) return;
+    for (const t of e.changedTouches) {
+      if (t.identifier === dragTouchId) {
+        e.preventDefault();
+        const dx = t.clientX - dragLastX;
+        const dy = t.clientY - dragLastY;
+        dragLastX = t.clientX;
+        dragLastY = t.clientY;
+        if (role === 'driver') {
+          tank.orbitDriverCamera(dx * 1.4, dy * 1.4);
+        } else {
+          tank.aimTurret(dx * 0.0028, -dy * 0.0022);
+        }
+        break;
+      }
+    }
+  }, { passive: false });
+
+  const endDragTouch = (e) => {
+    for (const t of e.changedTouches) {
+      if (t.identifier === dragTouchId) { dragTouchId = null; break; }
+    }
+  };
+  viewport.addEventListener('touchend', endDragTouch, { passive: true });
+  viewport.addEventListener('touchcancel', endDragTouch, { passive: true });
+
+  // 觸控按鈕綁定
+  const setCruise = (on) => {
+    cruiseActive = !!on;
+    input.forward = cruiseActive;
+    touchCruiseEl?.classList.toggle('cruise-on', cruiseActive);
+  };
+  const bindHold = (id, key, clearCruise = false) => {
+    const btn = document.getElementById(id);
+    if (!btn) return;
+    const onDown = (e) => {
+      e.preventDefault(); e.stopPropagation();
+      audio.init();
+      if (clearCruise && cruiseActive) setCruise(false);
+      input[key] = true;
+      btn.classList.add('pressed');
+    };
+    const onUp = (e) => {
+      e.preventDefault(); e.stopPropagation();
+      input[key] = false;
+      btn.classList.remove('pressed');
+    };
+    btn.addEventListener('touchstart', onDown, { passive: false });
+    btn.addEventListener('touchend', onUp, { passive: false });
+    btn.addEventListener('touchcancel', onUp, { passive: false });
+  };
+  bindHold('touch-fwd', 'forward', true);
+  bindHold('touch-rev', 'backward', true);
+  bindHold('touch-left', 'left');
+  bindHold('touch-right', 'right');
+
+  const bindTap = (id, fn) => {
+    const btn = document.getElementById(id);
+    if (!btn) return;
+    btn.addEventListener('touchstart', (e) => {
+      e.preventDefault(); e.stopPropagation();
+      audio.init();
+      fn();
+    }, { passive: false });
+  };
+  bindTap('touch-cruise', () => setCruise(!cruiseActive));
+  bindTap('touch-stop', () => {
+    setCruise(false);
+    input.forward = input.backward = input.left = input.right = false;
+  });
+  bindTap('touch-view', () => tank.toggleDriverView());
+  bindTap('touch-role', () => { role = role === 'driver' ? 'gunner' : 'driver'; });
+  bindTap('touch-fire', () => fireCurrentGun());
+
   window.addEventListener('resize', () => {
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
     renderer.setSize(window.innerWidth, window.innerHeight);
+    syncMobileControlsVisibility();
   });
 }
 
@@ -260,6 +383,11 @@ function animate(now = performance.now()) {
     }
 
     hud.update({ role, mode, driverView: tank.driverView, tank, combat, chunk, timeLeft, rivalTank: mode === 'pvp' ? rivalTank : null });
+    if (touchFireEl) {
+      const loading = combat.reloadLeft > 0;
+      touchFireEl.classList.toggle('reloading', loading);
+      touchFireEl.textContent = loading ? `${combat.reloadLeft.toFixed(1)}s` : 'FIRE 開火';
+    }
 
     if (timeLeft <= 0 || (mode === 'coop' && combat.targets.length > 0 && combat.aliveTargetsCount === 0)) {
       finishMatch();
