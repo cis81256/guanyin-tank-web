@@ -490,56 +490,17 @@ export class ChunkLoader {
     }
   }
 
-  /** Taiwanese highway signs, intersection traffic lights, crosswalks & convex orange mirrors. */
-  _buildStreetFurniture(roads) {
-    const s = this.size / 500;
+  /** Taiwanese coastal & highway signs placed cleanly off-road (no misaligned hardcoded crosswalks). */
+  _buildStreetFurniture() {
     const postMat = new THREE.MeshStandardMaterial({ color: 0x9aa0a5, roughness: 0.4, metalness: 0.7 });
-    const blackMat = new THREE.MeshStandardMaterial({ color: 0x222528, roughness: 0.6 });
-    const orangeMat = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.4 });
-    const mirrorMat = new THREE.MeshStandardMaterial({ color: 0xdbeafe, roughness: 0.08, metalness: 0.95 });
-    const cwMat = new THREE.MeshStandardMaterial({ map: makeCrosswalkTexture(), transparent: true, roughness: 0.9 });
-
-    // Main village intersection at (-10*s, 10*s)
-    const ix = -10 * s, iz = 10 * s;
-    const iy = this.getGroundHeight(ix, iz) + 0.13;
-
-    // 4 Crosswalks
-    for (const [ox, oz, ry] of [[0, -10, 0], [0, 10, 0], [-10, 0, Math.PI / 2], [10, 0, Math.PI / 2]]) {
-      const cw = new THREE.Mesh(new THREE.PlaneGeometry(9.2, 3.6), cwMat);
-      cw.rotation.x = -Math.PI / 2;
-      cw.rotation.z = ry;
-      cw.position.set(ix + ox, iy, iz + oz);
-      this.group.add(cw);
-    }
-
-    // 2 Traffic Light Gantries (紅綠燈)
-    const redGlow = new THREE.MeshBasicMaterial({ color: 0xff3b3b });
-    const grnGlow = new THREE.MeshBasicMaterial({ color: 0x22ff66 });
-    for (const [ox, oz, ry, isGreen] of [[8.5, 8.5, 0, true], [-8.5, -8.5, Math.PI, false]]) {
-      const tg = new THREE.Group();
-      tg.position.set(ix + ox, this.getGroundHeight(ix + ox, iz + oz), iz + oz);
-      tg.rotation.y = ry;
-      const vPole = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 6.2, 8), postMat);
-      vPole.position.y = 3.1;
-      const hArm = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 5.2, 8), postMat);
-      hArm.rotation.z = Math.PI / 2;
-      hArm.position.set(-2.6, 5.8, 0);
-      const box = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.65, 0.45), blackMat);
-      box.position.set(-3.2, 5.65, 0.25);
-      const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 8), isGreen ? grnGlow : redGlow);
-      lamp.position.set(isGreen ? -2.6 : -3.8, 5.65, 0.48);
-      tg.add(vPole, hArm, box, lamp);
-      this.group.add(tg);
-    }
-
-    // Green Taiwan Highway & Coastal Attraction Signs
     const signs = [
-      { x: 18, z: 32, ry: Math.PI * 0.25, l1: '白沙岬燈塔 ▲', l2: '觀音海灘 500m' },
+      { x: 35, z: 25, ry: Math.PI * 0.25, l1: '白沙岬燈塔 ▲', l2: '觀音海灘方向' },
       { x: -165, z: -135, ry: Math.PI * 0.25, l1: '台61線 西濱快速', l2: '◀ 草漯沙丘 | 觀音海灘 ▲' },
-      { x: 260, z: 220, ry: Math.PI * 0.25, l1: '台15線 觀音市區', l2: '農田泥濘區注意' },
+      { x: 260, z: 220, ry: Math.PI * 0.25, l1: '台15線 觀音區', l2: '農田泥濘區注意' },
       { x: -455, z: -435, ry: Math.PI * 0.25, l1: '觀音海水浴場', l2: '前方海灘沙地' },
     ];
     for (const sg of signs) {
+      if (this.sampleSurface(sg.x, sg.z) === 'road' || this.sampleSurface(sg.x, sg.z) === 'water') continue;
       const g = new THREE.Group();
       g.position.set(sg.x, this.getGroundHeight(sg.x, sg.z), sg.z);
       g.rotation.y = sg.ry;
@@ -556,21 +517,6 @@ export class ChunkLoader {
       board.castShadow = true;
       g.add(board);
       this.group.add(g);
-    }
-
-    // Convex road mirrors (路口反光鏡)
-    for (const [mx, mz] of [[ix - 8.5, iz + 8.5], [132 * s - 6, 8 * s]]) {
-      const mg = new THREE.Group();
-      mg.position.set(mx, this.getGroundHeight(mx, mz), mz);
-      const p = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.8, 6), orangeMat);
-      p.position.y = 1.4;
-      const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.52, 0.52, 0.1, 12), orangeMat);
-      rim.rotation.x = Math.PI / 2;
-      rim.position.y = 2.8;
-      const glass = new THREE.Mesh(new THREE.CircleGeometry(0.44, 12), mirrorMat);
-      glass.position.set(0, 2.8, 0.07);
-      mg.add(p, rim, glass);
-      this.group.add(mg);
     }
   }
 

@@ -16,13 +16,8 @@
       </div>
     </div>
 
-    <!-- 射擊士獨立光學瞄準鏡 -->
-    <div id="gunner-sight" class="hidden">
-      <div class="sight-cross-h"></div>
-      <div class="sight-cross-v"></div>
-      <div class="sight-ring"></div>
-      <div class="sight-tag">GUNNER OPTIC // 滑鼠瞄準 · 左鍵開火</div>
-    </div>
+    <!-- 射擊士 CM-11 三鏡光學分劃畫布（GPS 白晝 / CVTTS 熱像 / GAS 管狀鏡） -->
+    <canvas id="gunner-hud-canvas" class="hidden"></canvas>
 
     <!-- 頂部狀態列 -->
     <div id="top-hud">
@@ -65,7 +60,14 @@
       </div>
 
       <div class="hud-panel" id="gunner-panel">
-        <div class="panel-title">GUNNER // 射擊士火控 (1/2/3 彈種 · 左鍵開火)</div>
+        <div class="panel-title">GUNNER // 三鏡光學 (F1/F2/F3 · Z倍率 · T極性) & 彈種</div>
+        <div class="ammo-row" id="optic-row" style="margin-bottom:4px;">
+          <button type="button" class="ammo-btn active" data-optic="DAY">DAY 白晝</button>
+          <button type="button" class="ammo-btn" data-optic="CVTTS">CVTTS 熱像</button>
+          <button type="button" class="ammo-btn" data-optic="GAS">GAS 管狀</button>
+          <button type="button" class="ammo-btn" id="btn-optic-zoom">3X</button>
+          <button type="button" class="ammo-btn" id="btn-optic-pol">W-HOT</button>
+        </div>
         <div class="ammo-row" id="ammo-row">
           <button type="button" class="ammo-btn active" data-ammo="APFSDS">[1] APFSDS</button>
           <button type="button" class="ammo-btn" data-ammo="HEAT">[2] HEAT</button>
@@ -91,6 +93,10 @@
       </div>
 
       <div class="touch-action-cluster">
+        <div class="touch-sub-row">
+          <button class="touch-btn touch-btn-small" id="touch-optic" type="button">三鏡</button>
+          <button class="touch-btn touch-btn-small" id="touch-zoom" type="button">倍率</button>
+        </div>
         <div class="touch-sub-row">
           <button class="touch-btn touch-btn-small" id="touch-view" type="button">視角</button>
           <button class="touch-btn touch-btn-small" id="touch-role" type="button">換席</button>

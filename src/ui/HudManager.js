@@ -14,7 +14,11 @@ export class HudManager {
       roleBtn: document.getElementById('btn-switch-role'),
       muteBtn: document.getElementById('btn-mute'),
       periscope: document.getElementById('periscope-overlay'),
-      gunnerSight: document.getElementById('gunner-sight'),
+      gunnerCanvas: document.getElementById('gunner-hud-canvas'),
+      viewport: document.getElementById('viewport'),
+      opticRow: document.getElementById('optic-row'),
+      zoomBtn: document.getElementById('btn-optic-zoom'),
+      polBtn: document.getElementById('btn-optic-pol'),
       ammoRow: document.getElementById('ammo-row'),
       reloadFill: document.getElementById('reload-fill'),
       reloadText: document.getElementById('reload-text'),
@@ -28,6 +32,7 @@ export class HudManager {
     };
     this.cCtx = this.el.compass.getContext('2d');
     this.mCtx = this.el.minimap.getContext('2d');
+    this.gCtx = this.el.gunnerCanvas.getContext('2d');
   }
 
   setNetStatus(text) {
@@ -43,15 +48,30 @@ export class HudManager {
       ? `對手 HP ${rivalTank ? Math.max(0, rivalTank.hp) : 100}%`
       : `剩餘標靶 ${combat.aliveTargetsCount}/${combat.targets.length}`;
 
-    // Role specific overlays
+    // Role specific overlays & CM-11 3-Optic Reticle + Thermal filter
     const isDriver = role === 'driver';
     this.el.driverPanel.classList.toggle('dimmed', !isDriver);
     this.el.gunnerPanel.classList.toggle('dimmed', isDriver);
     this.el.periscope.classList.toggle('hidden', !(isDriver && driverView === 'first'));
-    this.el.gunnerSight.classList.toggle('hidden', isDriver);
+    this.el.gunnerCanvas.classList.toggle('hidden', isDriver);
     this.el.viewBtn.textContent = driverView === 'first' ? '視角：第一視角 (V)' : '視角：第三視角 (V)';
     this.el.hpWrap.classList.toggle('hidden', mode !== 'pvp');
     if (mode === 'pvp') this.el.hpVal.textContent = `${Math.max(0, tank.hp)}%`;
+
+    const isCvtts = !isDriver && tank.opticMode === 'CVTTS';
+    this.el.viewport.classList.toggle('cvtts-whot', isCvtts && tank.thermalPolarity === 'WHITE_HOT');
+    this.el.viewport.classList.toggle('cvtts-bhot', isCvtts && tank.thermalPolarity === 'BLACK_HOT');
+
+    // Sync optic buttons
+    if (this.el.opticRow) {
+      for (const b of this.el.opticRow.querySelectorAll('button[data-optic]')) {
+        b.classList.toggle('active', b.dataset.optic === tank.opticMode);
+      }
+    }
+    if (this.el.zoomBtn) this.el.zoomBtn.textContent = `${tank.opticZoom}X`;
+    if (this.el.polBtn) this.el.polBtn.textContent = tank.thermalPolarity === 'WHITE_HOT' ? 'W-HOT' : 'B-HOT';
+
+    if (!isDriver) this._drawGunnerOptic(tank, combat);
 
     // Speed, RPM & Terrain
     const kmh = Math.abs(tank.speed) * 3.6;
@@ -81,6 +101,124 @@ export class HudManager {
 
     this._drawCompass(tank.hullYaw, tank.turretRelYaw);
     this._drawMinimap(chunk, tank, combat.targets, rivalTank);
+  }
+
+  /** CM-11 3-Optic Reticle HUD (DAY 3X/10X, CVTTS W-HOT/B-HOT, GAS 8X open-window stadia) */
+  _drawGunnerOptic(tank, combat) {
+    const cv = this.el.gunnerCanvas;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const W = window.innerWidth, H = window.innerHeight;
+    if (cv.width !== Math.floor(W * dpr) || cv.height !== Math.floor(H * dpr)) {
+      cv.width = Math.floor(W * dpr);
+      cv.height = Math.floor(H * dpr);
+    }
+    const ctx = this.gCtx;
+    const cx = W * 0.5, cy = H * 0.5;
+    const fovRad = (tank.getGunnerFov() * Math.PI) / 180;
+    const pxPerMil = ((H * 0.5) / Math.tan(fovRad * 0.5)) / (3200 / Math.PI);
+    const compact = W <= 960 || H <= 480;
+
+    ctx.save();
+    ctx.scale(dpr, dpr);
+    ctx.clearRect(0, 0, W, H);
+
+    if (tank.opticMode === 'DAY') {
+      const vig = ctx.createRadialGradient(cx, cy, H * 0.35, cx, cy, Math.hypot(cx, cy));
+      vig.addColorStop(0, 'rgba(0,0,0,0)');
+      vig.addColorStop(1, 'rgba(0,0,0,0.48)');
+      ctx.fillStyle = vig;
+      ctx.fillRect(0, 0, W, H);
+
+      ctx.strokeStyle = '#ff2b2b';
+      ctx.fillStyle = '#ff2b2b';
+      ctx.shadowColor = 'rgba(255,35,35,0.8)';
+      ctx.shadowBlur = 4;
+      ctx.lineWidth = 1.4;
+      const gap = 8, arm = Math.min(W, H) * 0.28;
+      ctx.beginPath();
+      ctx.moveTo(cx - arm, cy); ctx.lineTo(cx - gap, cy);
+      ctx.moveTo(cx + gap, cy); ctx.lineTo(cx + arm, cy);
+      ctx.moveTo(cx, cy - arm * 0.7); ctx.lineTo(cx, cy - gap);
+      ctx.moveTo(cx, cy + gap); ctx.lineTo(cx, cy + arm * 0.7);
+      ctx.stroke();
+      ctx.beginPath(); ctx.arc(cx, cy, 2.2, 0, Math.PI * 2); ctx.fill();
+
+      ctx.font = '10px Consolas, monospace';
+      ctx.textAlign = 'center';
+      for (let m = 5; m <= 30; m += 5) {
+        const dx = m * pxPerMil;
+        if (dx > arm - 10) break;
+        const th = m % 10 === 0 ? 8 : 4;
+        ctx.beginPath();
+        ctx.moveTo(cx - dx, cy - th); ctx.lineTo(cx - dx, cy + th);
+        ctx.moveTo(cx + dx, cy - th); ctx.lineTo(cx + dx, cy + th);
+        ctx.stroke();
+        if (m % 10 === 0) { ctx.fillText(String(m), cx - dx, cy + 18); ctx.fillText(String(m), cx + dx, cy + 18); }
+      }
+    } else if (tank.opticMode === 'CVTTS') {
+      const isW = tank.thermalPolarity === 'WHITE_HOT';
+      const col = isW ? '#39ff14' : '#e6ffff';
+      ctx.fillStyle = isW ? 'rgba(0,255,70,0.03)' : 'rgba(0,0,0,0.03)';
+      for (let y = 0; y < H; y += 4) ctx.fillRect(0, y, W, 1);
+
+      const pad = 22, bw = 34;
+      ctx.strokeStyle = col; ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(pad, pad + bw); ctx.lineTo(pad, pad); ctx.lineTo(pad + bw, pad);
+      ctx.moveTo(W - pad - bw, pad); ctx.lineTo(W - pad, pad); ctx.lineTo(W - pad, pad + bw);
+      ctx.moveTo(pad, H - pad - bw); ctx.lineTo(pad, H - pad); ctx.lineTo(pad + bw, H - pad);
+      ctx.moveTo(W - pad - bw, H - pad); ctx.lineTo(W - pad, H - pad); ctx.lineTo(W - pad, H - pad - bw);
+      ctx.stroke();
+
+      const arm = Math.min(W, H) * 0.24, gap = 12;
+      for (const [st, lw] of [['rgba(0,0,0,0.85)', 4.2], [col, 2.0]]) {
+        ctx.strokeStyle = st; ctx.lineWidth = lw;
+        ctx.beginPath();
+        ctx.moveTo(cx - arm, cy); ctx.lineTo(cx - gap, cy);
+        ctx.moveTo(cx + gap, cy); ctx.lineTo(cx + arm, cy);
+        ctx.moveTo(cx, cy - arm * 0.7); ctx.lineTo(cx, cy - gap);
+        ctx.moveTo(cx, cy + gap); ctx.lineTo(cx, cy + arm * 0.7);
+        ctx.strokeRect(cx - gap, cy - gap, gap * 2, gap * 2);
+        ctx.stroke();
+      }
+      ctx.fillStyle = col; ctx.fillRect(cx - 1.5, cy - 1.5, 3, 3);
+    } else {
+      // GAS 8X circular telescope + open-center stadia marks (4/8/12/16/20)
+      const radius = Math.min(W, H) * 0.42;
+      ctx.fillStyle = '#000000';
+      ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.arc(cx, cy, radius, 0, Math.PI * 2, true); ctx.fill('evenodd');
+
+      ctx.save();
+      ctx.beginPath(); ctx.arc(cx, cy, radius - 2, 0, Math.PI * 2); ctx.clip();
+      const centerGap = compact ? 10 : 14;
+      const wingOut = centerGap + (compact ? 6 : 9);
+      ctx.strokeStyle = 'rgba(255,224,130,0.8)';
+      ctx.fillStyle = 'rgba(255,235,155,0.92)';
+      ctx.lineWidth = 1.1;
+
+      ctx.beginPath();
+      ctx.moveTo(cx - radius * 0.72, cy); ctx.lineTo(cx - centerGap, cy);
+      ctx.moveTo(cx + centerGap, cy); ctx.lineTo(cx + radius * 0.72, cy);
+      ctx.moveTo(cx, cy - radius * 0.55); ctx.lineTo(cx, cy - centerGap);
+      ctx.moveTo(cx, cy + 5.2 * pxPerMil + 8); ctx.lineTo(cx, cy + radius * 0.85);
+      ctx.stroke();
+
+      const marks = [[400, 0.9], [800, 1.8], [1200, 2.7], [1600, 3.6], [2000, 4.5]];
+      ctx.font = compact ? 'bold 9px Consolas, monospace' : 'bold 11px Consolas, monospace';
+      ctx.textBaseline = 'middle';
+      marks.forEach(([r, mils], idx) => {
+        const y = cy + mils * pxPerMil;
+        ctx.beginPath();
+        ctx.moveTo(cx - wingOut, y); ctx.lineTo(cx - centerGap, y);
+        ctx.moveTo(cx + centerGap, y); ctx.lineTo(cx + wingOut, y);
+        ctx.stroke();
+        const onRight = idx % 2 === 1;
+        ctx.textAlign = onRight ? 'left' : 'right';
+        ctx.fillText(String(r / 100), onRight ? cx + wingOut + 4 : cx - wingOut - 4, y);
+      });
+      ctx.restore();
+    }
+    ctx.restore();
   }
 
   _drawCompass(hullYaw, turretRelYaw) {

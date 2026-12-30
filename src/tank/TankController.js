@@ -47,7 +47,20 @@ export class TankController {
     this.mudMat = new THREE.MeshBasicMaterial({ color: 0x4e3922 });
     this.sandMat = new THREE.MeshBasicMaterial({ color: 0xd6c092 });
     this.foamMat = new THREE.MeshBasicMaterial({ color: 0xe6f7ff });
+    this.dustMat = new THREE.MeshBasicMaterial({ color: 0x9e9a8e });
     this.mudAcc = 0;
+
+    // Ground track tread marks pool (leaves realistic dual rubber/mud tracks on the ground as tank drives!)
+    this.trackMarks = [];
+    this.trackMarkGeo = new THREE.PlaneGeometry(0.72, 1.35);
+    this.trackMarkGeo.rotateX(-Math.PI / 2);
+    this.trackMarkMat = new THREE.MeshBasicMaterial({ color: 0x1e1d1a, transparent: true, opacity: 0.42, depthWrite: false });
+    this.trackDistAcc = 0;
+
+    // Gunner CM-11 3-Optic System (DAY 3x/10x, CVTTS W-HOT/B-HOT 3x/10x, GAS 8x)
+    this.opticMode = 'DAY';
+    this.opticZoom = 3;
+    this.thermalPolarity = 'WHITE_HOT';
 
     this.syncModel();
   }
@@ -63,6 +76,35 @@ export class TankController {
     this.mudDist = 0;
     this.maxSpeedKmh = 0;
     this.syncModel();
+  }
+
+  setOpticMode(m) {
+    if (!['DAY', 'CVTTS', 'GAS'].includes(m)) return;
+    this.opticMode = m;
+    if (m === 'GAS') this.opticZoom = 8;
+    else if (this.opticZoom === 8) this.opticZoom = 3;
+  }
+
+  cycleOpticMode() {
+    const order = ['DAY', 'CVTTS', 'GAS'];
+    this.setOpticMode(order[(order.indexOf(this.opticMode) + 1) % order.length]);
+    return this.opticMode;
+  }
+
+  toggleZoom() {
+    if (this.opticMode === 'GAS') return 8;
+    this.opticZoom = this.opticZoom === 3 ? 10 : 3;
+    return this.opticZoom;
+  }
+
+  toggleThermalPolarity() {
+    this.thermalPolarity = this.thermalPolarity === 'WHITE_HOT' ? 'BLACK_HOT' : 'WHITE_HOT';
+    return this.thermalPolarity;
+  }
+
+  getGunnerFov() {
+    if (this.opticMode === 'GAS') return 8.5;
+    return this.opticZoom === 10 ? 7.0 : 22.0;
   }
 
   toggleDriverView() {
@@ -163,15 +205,23 @@ export class TankController {
     const groundY = tileY != null ? tileY : this.chunk.getGroundHeight(this.pos.x, this.pos.z);
     this.pos.y = groundY - this.sink;
 
-    if ((inMud || onSand) && Math.abs(this.speed) > 0.6) {
+    // Track tread marks & rear track dust/sand/mud spray (gives unmistakable moving-track feedback!)
+    const moveStep = Math.abs(this.speed) * dt + Math.abs(steer) * dt * 1.4;
+    if (moveStep > 0.01) {
+      this.trackDistAcc += moveStep;
+      if (this.trackDistAcc >= 1.15) {
+        this.trackDistAcc = 0;
+        this._stampTrackMarks(fx, fz);
+      }
       if (inMud) {
         this.mudTime += dt;
         this.mudDist += Math.abs(this.speed) * dt;
       }
-      this.mudAcc += dt * (8 + Math.abs(this.speed) * 3);
+      this.mudAcc += dt * (inMud || onSand ? (9 + Math.abs(this.speed) * 3) : (4 + Math.abs(this.speed) * 1.5));
       while (this.mudAcc >= 1) {
         this.mudAcc -= 1;
-        this._spawnMudSpray(fx, fz, this.surface === 'water' ? this.foamMat : (onSand ? this.sandMat : this.mudMat));
+        const pMat = this.surface === 'water' ? this.foamMat : (onSand ? this.sandMat : (inMud ? this.mudMat : this.dustMat));
+        this._spawnMudSpray(fx, fz, pMat);
       }
     }
 
@@ -199,6 +249,23 @@ export class TankController {
     this._updateMudParticles(dt);
     this.syncModel();
     this.audio?.update(dt, { speedKmh, rpmRatio: this.rpmRatio, throttle, surface: this.surface });
+  }
+
+  _stampTrackMarks(fx, fz) {
+    const rx = Math.cos(this.hullYaw), rz = -Math.sin(this.hullYaw);
+    for (const side of [-1.48, 1.48]) {
+      const mx = this.pos.x - fx * 1.8 + rx * side;
+      const mz = this.pos.z - fz * 1.8 + rz * side;
+      const m = new THREE.Mesh(this.trackMarkGeo, this.trackMarkMat);
+      m.position.set(mx, this.pos.y + this.sink + 0.12, mz);
+      m.rotation.y = this.hullYaw;
+      this.scene.add(m);
+      this.trackMarks.push(m);
+      if (this.trackMarks.length > 160) {
+        const old = this.trackMarks.shift();
+        this.scene.remove(old);
+      }
+    }
   }
 
   _spawnMudSpray(fx, fz, mat = this.mudMat) {
@@ -258,12 +325,12 @@ export class TankController {
     const shakeY = (Math.random() - 0.5) * this.shake * 0.35;
 
     if (role === 'gunner') {
-      // Independent turret optical sight camera
+      // Independent CM-11 3-Optic Turret Sight (DAY 3x/10x, CVTTS 3x/10x, GAS 8x)
       const sightPos = new THREE.Vector3(0.55, 0.55, -1.65);
       this.model.turret.localToWorld(sightPos);
       const q = new THREE.Quaternion();
       this.model.barrelPivot.getWorldQuaternion(q);
-      camera.fov = 26;
+      camera.fov = this.getGunnerFov();
       camera.updateProjectionMatrix();
       camera.position.copy(sightPos);
       camera.position.x += shakeX * 0.4;

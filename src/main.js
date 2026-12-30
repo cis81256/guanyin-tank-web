@@ -258,6 +258,11 @@ async function boot() {
   for (const btn of hud.el.ammoRow.querySelectorAll('button')) {
     btn.addEventListener('click', () => combat.setAmmo(btn.dataset.ammo));
   }
+  for (const btn of document.querySelectorAll('#optic-row button[data-optic]')) {
+    btn.addEventListener('click', () => tank.setOpticMode(btn.dataset.optic));
+  }
+  document.getElementById('btn-optic-zoom')?.addEventListener('click', () => tank.toggleZoom());
+  document.getElementById('btn-optic-pol')?.addEventListener('click', () => tank.toggleThermalPolarity());
 
   bindInputs();
   animate();
@@ -325,6 +330,11 @@ function bindInputs() {
     if (e.code === 'Digit1') combat.setAmmo('APFSDS');
     if (e.code === 'Digit2') combat.setAmmo('HEAT');
     if (e.code === 'Digit3') combat.setAmmo('HE');
+    if (e.code === 'F1') { e.preventDefault(); tank.setOpticMode('DAY'); }
+    if (e.code === 'F2') { e.preventDefault(); tank.setOpticMode('CVTTS'); }
+    if (e.code === 'F3') { e.preventDefault(); tank.setOpticMode('GAS'); }
+    if (e.code === 'KeyZ') tank.toggleZoom();
+    if (e.code === 'KeyT') tank.toggleThermalPolarity();
     if (e.code === 'KeyM') {
       const m = audio.toggleMute();
       hud.el.muteBtn.textContent = m ? '🔇 靜音' : '🔊 音效';
@@ -448,6 +458,8 @@ function bindInputs() {
     setCruise(false);
     input.forward = input.backward = input.left = input.right = false;
   });
+  bindTap('touch-optic', () => tank.cycleOpticMode());
+  bindTap('touch-zoom', () => tank.toggleZoom());
   bindTap('touch-view', () => tank.toggleDriverView());
   bindTap('touch-role', () => { role = role === 'driver' ? 'gunner' : 'driver'; });
   bindTap('touch-fire', () => fireCurrentGun());
