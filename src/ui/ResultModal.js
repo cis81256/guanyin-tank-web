@@ -50,7 +50,7 @@ export class ResultModal {
         <div class="res-col-title">P2 射擊數據</div>
         <div>命中率：<strong>${res.accuracyPct}%</strong> (${stats.hits}/${stats.shots})</div>
         <div>摧毀標靶：<strong>${stats.kills}/${stats.totalTargets}</strong></div>
-        <div>剩餘時間：<strong>${stats.timeLeft.toFixed(1)}s</strong></div>
+        <div>${stats.timeLimit > 0 ? `剩餘時間：<strong>${stats.timeLeft.toFixed(1)}s</strong>` : `探索耗時：<strong>${(stats.elapsedTime || 0).toFixed(1)}s</strong>`}</div>
       </div>
     `;
 

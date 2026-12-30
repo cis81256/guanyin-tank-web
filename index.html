@@ -29,8 +29,9 @@
       <div class="hud-pill" id="hud-role">Co-op 協作 · 駕駛兵</div>
       <div class="hud-pill" id="hud-targets">剩餘標靶 7/7</div>
       <div class="hud-pill hidden" id="pvp-hp-wrap">本車 HP <strong id="pvp-hp-val">100%</strong></div>
-      <div class="hud-pill timer-pill" id="hud-timer">120.0s</div>
+      <div class="hud-pill timer-pill" id="hud-timer">00:00 自由</div>
       <div class="hud-pill net-pill" id="net-status">本機模式</div>
+      <button class="hud-btn" id="btn-sky-time" type="button">☀ 正午</button>
       <button class="hud-btn" id="btn-switch-role" type="button">切換角色 (Tab)</button>
       <button class="hud-btn" id="btn-finish-now" type="button">立即結算</button>
       <button class="hud-btn" id="btn-mute" type="button">🔊 音效</button>
@@ -41,7 +42,7 @@
 
     <!-- 右上角小地圖 -->
     <div id="minimap-box">
-      <div class="panel-title">GUANYIN 500m GIS MAP</div>
+      <div class="panel-title">GUANYIN 1KM RADAR (車頭朝上)</div>
       <canvas id="minimap-canvas" width="160" height="160"></canvas>
     </div>
 
@@ -100,10 +101,10 @@
     <!-- 開局大廳 -->
     <div id="lobby-overlay" class="modal-overlay">
       <div class="lobby-card">
-        <div class="tag">TAOYUAN GUANYIN // 500m × 500m GIS CHUNK MVP</div>
+        <div class="tag">TAOYUAN GUANYIN // 1000m × 1000m OPEN WORLD</div>
         <h1>桃園觀音雙人戰車模擬器</h1>
         <p class="desc">
-          整合觀音郊區柏油路、農田泥濘阻力、可輾壓鐵皮／磚造工寮、混凝土橋樑與沿海風機。支援同機雙分頁免設定協作與跨裝置 PeerJS 房間連線。
+          1 平方公里桃園觀音實景！整合台15線柏油幹道、紅綠燈斑馬線、台灣透天厝水塔街景、農田泥濘阻力、可輾壓工寮、沿海風機與藍白小發財車。無時間限制，可自由探索與雙人連線！
         </p>
 
         <div class="lobby-grid">

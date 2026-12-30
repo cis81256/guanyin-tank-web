@@ -32,6 +32,11 @@ export class TankController {
     this.orbitPitch = 0.22;
     this.camCurrent = new THREE.Vector3(spawn.x, this.pos.y + 5, spawn.z + 12);
     this.shake = 0;
+    this.suspPitch = 0;
+    this.suspRoll = 0;
+    this.barrelRecoil = 0;
+    this.prevSpeed = 0;
+    this.bumpT = 0;
     this.raycaster = new THREE.Raycaster();
 
     // Stats for grading
@@ -74,6 +79,13 @@ export class TankController {
     while (this.turretRelYaw > Math.PI) this.turretRelYaw -= Math.PI * 2;
     while (this.turretRelYaw < -Math.PI) this.turretRelYaw += Math.PI * 2;
     this.gunPitch = THREE.MathUtils.clamp(this.gunPitch + deltaPitch, -0.14, 0.34);
+  }
+
+  triggerFireRecoil() {
+    this.shake = Math.max(this.shake, 0.42);
+    this.barrelRecoil = 1.0;
+    this.suspPitch += 0.045 * Math.cos(this.turretRelYaw);
+    this.suspRoll += 0.035 * Math.sin(this.turretRelYaw);
   }
 
   update(dt, input, canDrive = true) {
@@ -143,6 +155,18 @@ export class TankController {
     this.rpmRatio = THREE.MathUtils.clamp(Math.abs(this.speed) / MAX_ROAD_SPEED + Math.abs(steer) * 0.25, 0, 1);
     this.shake = Math.max(0, this.shake - dt * 1.8);
 
+    // Suspension pitch/roll (acceleration squat, braking nose-dive, terrain & mud bounce)
+    const accelVal = (this.speed - this.prevSpeed) / Math.max(dt, 1e-4);
+    this.prevSpeed = this.speed;
+    this.bumpT += dt * (1.2 + Math.abs(this.speed) * 0.9);
+    const bumpAmp = inMud ? 0.022 : (this.surface === 'road' ? 0.004 : 0.012);
+    const movingFactor = Math.min(1, Math.abs(this.speed) / 6);
+    const targetPitch = THREE.MathUtils.clamp(accelVal * 0.006, -0.055, 0.055) + Math.sin(this.bumpT * 2.4) * bumpAmp * movingFactor;
+    const targetRoll = THREE.MathUtils.clamp(steer * movingFactor * 0.035, -0.05, 0.05) + Math.cos(this.bumpT * 1.9) * bumpAmp * movingFactor;
+    this.suspPitch += (targetPitch - this.suspPitch) * Math.min(1, dt * 7);
+    this.suspRoll += (targetRoll - this.suspRoll) * Math.min(1, dt * 7);
+    this.barrelRecoil *= Math.exp(-dt * 7.5);
+
     // Differential left/right track animation (forward, reverse & neutral pivot turn)
     if (this.model.animateTracks) {
       const turnLinear = steer * turnRate * 2.2;
@@ -186,9 +210,13 @@ export class TankController {
 
   syncModel() {
     this.model.root.position.copy(this.pos);
-    this.model.root.rotation.y = this.hullYaw;
+    this.model.root.rotation.order = 'YXZ';
+    this.model.root.rotation.set(this.suspPitch, this.hullYaw, this.suspRoll);
     this.model.turret.rotation.y = this.turretRelYaw;
     this.model.barrelPivot.rotation.x = this.gunPitch;
+    if (this.model.barrel) {
+      this.model.barrel.position.z = this.barrelRecoil * 0.45 + (this.model.barrel.userData.baseZ ?? (this.model.barrel.userData.baseZ = this.model.barrel.position.z));
+    }
     this.model.root.updateMatrixWorld(true);
   }
 

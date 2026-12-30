@@ -102,34 +102,69 @@ def fetch_osm(lat, lon, size_m):
 
 def build_procedural_features(size_m):
     half = size_m * 0.5
+    s = size_m / 500.0
     roads = [
-        {"pts": [(-half, 18), (-80, 14), (20, 8), (120, -4), (half, -15)], "width": 9.0, "bridge": False},
-        {"pts": [(-15, -half), (-12, -90), (-8, 12), (-2, 115), (6, half)], "width": 7.5, "bridge": False},
-        {"pts": [(95, -half), (92, -60), (96, 80), (105, half)], "width": 5.5, "bridge": False},
+        # Main E-W Highway (台15線風格主幹道)
+        {"pts": [(-half, 24 * s), (-180 * s, 18 * s), (0, 10 * s), (180 * s, -6 * s), (half, -18 * s)], "width": 11.0, "bridge": False, "main": True},
+        # Secondary E-W County Road (北側農路)
+        {"pts": [(-half, -145 * s), (-120 * s, -140 * s), (80 * s, -135 * s), (half, -130 * s)], "width": 8.0, "bridge": False},
+        # Secondary E-W South Road (南側聚落道路)
+        {"pts": [(-half, 150 * s), (-60 * s, 148 * s), (120 * s, 142 * s), (half, 138 * s)], "width": 8.0, "bridge": False},
+        # Main N-S Road (中正路／觀音主幹)
+        {"pts": [(-18 * s, -half), (-14 * s, -120 * s), (-10 * s, 10 * s), (-4 * s, 140 * s), (8 * s, half)], "width": 9.5, "bridge": False, "main": True},
+        # East N-S Road (工業／農田聯絡道)
+        {"pts": [(135 * s, -half), (132 * s, -80 * s), (136 * s, 90 * s), (142 * s, half)], "width": 7.5, "bridge": False},
+        # West N-S Coastal Road (西側濱海路)
+        {"pts": [(-155 * s, -half), (-152 * s, -60 * s), (-148 * s, 100 * s), (-145 * s, half)], "width": 7.0, "bridge": False},
     ]
     farmlands = [
-        [(-235, -235), (-30, -235), (-30, -15), (-235, -15)],
-        [(15, -235), (82, -235), (82, -18), (15, -18)],
-        [(115, -235), (238, -235), (238, -25), (115, -25)],
-        [(-235, 35), (-25, 35), (-25, 235), (-235, 235)],
-        [(15, 32), (82, 32), (82, 235), (15, 235)],
-        [(115, 18), (238, 18), (238, 235), (115, 235)],
+        [(-235 * s, -235 * s), (-165 * s, -235 * s), (-165 * s, -155 * s), (-235 * s, -155 * s)],
+        [(-140 * s, -125 * s), (-28 * s, -125 * s), (-28 * s, -2 * s), (-140 * s, -2 * s)],
+        [(8 * s, -125 * s), (120 * s, -125 * s), (120 * s, -6 * s), (8 * s, -6 * s)],
+        [(150 * s, -120 * s), (238 * s, -120 * s), (238 * s, -22 * s), (150 * s, -22 * s)],
+        [(-140 * s, 32 * s), (-25 * s, 32 * s), (-25 * s, 136 * s), (-140 * s, 136 * s)],
+        [(10 * s, 28 * s), (120 * s, 28 * s), (120 * s, 132 * s), (10 * s, 132 * s)],
+        [(150 * s, 18 * s), (238 * s, 18 * s), (238 * s, 128 * s), (150 * s, 128 * s)],
+        [(-140 * s, 162 * s), (120 * s, 162 * s), (120 * s, 238 * s), (-140 * s, 238 * s)],
     ]
     waterways = [
-        {"pts": [(-half, -105), (-70, -100), (40, -96), (160, -92), (half, -88)], "width": 7.0},
-        {"pts": [(155, -half), (152, -92), (148, 30), (142, half)], "width": 4.2},
+        {"pts": [(-half, -82 * s), (-90 * s, -78 * s), (55 * s, -74 * s), (180 * s, -70 * s), (half, -66 * s)], "width": 8.0},
+        {"pts": [(185 * s, -half), (182 * s, -70 * s), (178 * s, 60 * s), (172 * s, half)], "width": 5.0},
+        {"pts": [(-half, 95 * s), (-120 * s, 98 * s), (30 * s, 94 * s), (half, 90 * s)], "width": 4.4},
     ]
-    buildings = [
-        {"pts": [(-72, -40), (-56, -40), (-56, -26), (-72, -26)], "height": 9.6, "destructible": False, "material": "rc", "kind": "residential"},
-        {"pts": [(34, 48), (54, 48), (54, 64), (34, 64)], "height": 10.5, "destructible": False, "material": "rc", "kind": "industrial"},
-        {"pts": [(-135, 58), (-118, 58), (-118, 72), (-135, 72)], "height": 7.2, "destructible": False, "material": "rc", "kind": "apartments"},
-        {"pts": [(175, -155), (196, -155), (196, -138), (175, -138)], "height": 8.0, "destructible": False, "material": "rc", "kind": "commercial"},
-        {"pts": [(-48, 46), (-41, 46), (-41, 52), (-48, 52)], "height": 3.2, "destructible": True, "material": "tin", "kind": "shed"},
-        {"pts": [(55, -45), (62, -45), (62, -39), (55, -39)], "height": 3.0, "destructible": True, "material": "brick", "kind": "barn"},
-        {"pts": [(-165, -55), (-157, -55), (-157, -49), (-165, -49)], "height": 2.9, "destructible": True, "material": "tin", "kind": "greenhouse"},
-        {"pts": [(122, 62), (129, 62), (129, 68), (122, 68)], "height": 3.1, "destructible": True, "material": "tin", "kind": "hut"},
-        {"pts": [(-92, -145), (-85, -145), (-85, -139), (-92, -139)], "height": 3.2, "destructible": True, "material": "brick", "kind": "shed"},
+    # Village townhouses (RC) + rural sheds/barns (destructible) across 1000m
+    buildings = []
+    # Main intersection village cluster (台灣透天厝聚落)
+    townhouses = [
+        (-58, -32, 16, 12, 10.2, "apartments"), (-38, -32, 14, 12, 13.0, "commercial"),
+        (-58, 38, 15, 11, 9.8, "residential"), (-38, 38, 14, 11, 10.5, "commercial"),
+        (26, -34, 16, 12, 12.8, "commercial"), (48, -34, 15, 12, 9.6, "residential"),
+        (26, 36, 18, 13, 10.4, "industrial"), (52, 36, 15, 12, 9.8, "apartments"),
+        (-138, 42, 18, 14, 9.6, "industrial"), (160, -110, 22, 16, 10.5, "industrial"),
+        (165, 48, 18, 13, 9.8, "residential"), (-130, -120, 16, 12, 10.0, "apartments"),
+        (38, 168, 16, 12, 10.2, "residential"), (-46, 168, 16, 12, 12.6, "commercial"),
     ]
+    for cx, cz, w, d, h, kind in townhouses:
+        x0, z0 = cx * s, cz * s
+        buildings.append({
+            "pts": [[round(x0 - w/2, 1), round(z0 - d/2, 1)], [round(x0 + w/2, 1), round(z0 - d/2, 1)],
+                    [round(x0 + w/2, 1), round(z0 + d/2, 1)], [round(x0 - w/2, 1), round(z0 + d/2, 1)]],
+            "height": h, "destructible": False, "material": "rc", "kind": kind,
+        })
+    sheds = [
+        (-95, 58, 8, 6, 3.2, "tin", "shed"), (78, -50, 7, 6, 3.0, "brick", "barn"),
+        (-185, -45, 9, 6, 3.0, "tin", "greenhouse"), (110, 68, 7, 6, 3.1, "tin", "hut"),
+        (-98, -110, 8, 6, 3.2, "brick", "shed"), (82, 118, 8, 6, 3.1, "tin", "greenhouse"),
+        (-190, 115, 7, 6, 3.0, "brick", "barn"), (195, -45, 8, 6, 3.2, "tin", "shed"),
+        (15, -175, 8, 6, 3.0, "brick", "barn"), (-88, 185, 9, 6, 3.1, "tin", "greenhouse"),
+    ]
+    for cx, cz, w, d, h, mat, kind in sheds:
+        x0, z0 = cx * s, cz * s
+        buildings.append({
+            "pts": [[round(x0 - w/2, 1), round(z0 - d/2, 1)], [round(x0 + w/2, 1), round(z0 - d/2, 1)],
+                    [round(x0 + w/2, 1), round(z0 + d/2, 1)], [round(x0 - w/2, 1), round(z0 + d/2, 1)]],
+            "height": h, "destructible": True, "material": mat, "kind": kind,
+        })
     return roads, farmlands, waterways, buildings
 
 
@@ -355,8 +390,8 @@ def latlon_to_tile(lat, lon, z):
 
 
 def fetch_nlsc_ortho(lat, lon, size_m):
-    """Fetch NLSC PHOTO2 WMTS tiles at zoom 17 and crop exact 500m x 500m."""
-    z = 17
+    """Fetch NLSC PHOTO2 WMTS tiles and crop exact size_m x size_m."""
+    z = 16 if size_m > 650 else 17
     dlat, dlon = deg_per_meter(lat)
     half = size_m * 0.5
     x0, y0 = latlon_to_tile(lat + half * dlat, lon - half * dlon, z)  # NW
@@ -475,6 +510,7 @@ def main():
 
     dlat, dlon = deg_per_meter(args.lat)
     half = args.size * 0.5
+    sc = args.size / 500.0
     meta = {
         "chunkId": out_dir.name,
         "center": {"lat": args.lat, "lon": args.lon},
@@ -486,24 +522,31 @@ def main():
             "west": round(args.lon - half * dlon, 6),
             "east": round(args.lon + half * dlon, 6),
         },
-        "playerSpawn": {"x": -12.0, "z": 120.0, "yaw": 0.0},
+        "roads": [{"pts": [[round(x, 1), round(z, 1)] for x, z in rd["pts"]], "width": rd["width"], "main": bool(rd.get("main"))} for rd in roads],
+        "playerSpawn": {"x": round(-10.0 * sc, 1), "z": round(115.0 * sc, 1), "yaw": 0.0},
         "pvpSpawns": [
-            {"x": -12.0, "z": 140.0, "yaw": 0.0},
-            {"x": 96.0, "z": -140.0, "yaw": math.pi},
+            {"x": round(-10.0 * sc, 1), "z": round(140.0 * sc, 1), "yaw": 0.0},
+            {"x": round(135.0 * sc, 1), "z": round(-140.0 * sc, 1), "yaw": math.pi},
         ],
         "windTurbines": [
-            {"x": -215.0, "z": -195.0},
-            {"x": -145.0, "z": -218.0},
-            {"x": 205.0, "z": -190.0},
+            {"x": round(-220.0 * sc, 1), "z": round(-210.0 * sc, 1)},
+            {"x": round(-130.0 * sc, 1), "z": round(-225.0 * sc, 1)},
+            {"x": round(-20.0 * sc, 1), "z": round(-230.0 * sc, 1)},
+            {"x": round(115.0 * sc, 1), "z": round(-220.0 * sc, 1)},
+            {"x": round(215.0 * sc, 1), "z": round(-205.0 * sc, 1)},
+            {"x": round(-225.0 * sc, 1), "z": round(-85.0 * sc, 1)},
         ],
         "enemySpawns": [
-            {"id": "T-1", "x": -14.0, "z": -55.0, "type": "target_tank", "patrol": False},
-            {"id": "T-2", "x": 62.0, "z": -120.0, "type": "target_tank", "patrol": True},
-            {"id": "T-3", "x": -115.0, "z": -125.0, "type": "target_tank", "patrol": True},
-            {"id": "T-4", "x": 148.0, "z": -65.0, "type": "bunker_target", "patrol": False},
-            {"id": "T-5", "x": -150.0, "z": 35.0, "type": "target_tank", "patrol": False},
-            {"id": "T-6", "x": 135.0, "z": 95.0, "type": "target_tank", "patrol": True},
-            {"id": "T-7", "x": 25.0, "z": -185.0, "type": "bunker_target", "patrol": False},
+            {"id": "T-1", "x": round(-12.0 * sc, 1), "z": round(-48.0 * sc, 1), "type": "target_tank", "patrol": False},
+            {"id": "T-2", "x": round(72.0 * sc, 1), "z": round(-108.0 * sc, 1), "type": "target_tank", "patrol": True},
+            {"id": "T-3", "x": round(-110.0 * sc, 1), "z": round(-112.0 * sc, 1), "type": "target_tank", "patrol": True},
+            {"id": "T-4", "x": round(165.0 * sc, 1), "z": round(-55.0 * sc, 1), "type": "bunker_target", "patrol": False},
+            {"id": "T-5", "x": round(-165.0 * sc, 1), "z": round(45.0 * sc, 1), "type": "target_tank", "patrol": False},
+            {"id": "T-6", "x": round(145.0 * sc, 1), "z": round(105.0 * sc, 1), "type": "target_tank", "patrol": True},
+            {"id": "T-7", "x": round(28.0 * sc, 1), "z": round(-185.0 * sc, 1), "type": "bunker_target", "patrol": False},
+            {"id": "T-8", "x": round(-180.0 * sc, 1), "z": round(-175.0 * sc, 1), "type": "target_tank", "patrol": True},
+            {"id": "T-9", "x": round(195.0 * sc, 1), "z": round(185.0 * sc, 1), "type": "bunker_target", "patrol": False},
+            {"id": "T-10", "x": round(-75.0 * sc, 1), "z": round(195.0 * sc, 1), "type": "target_tank", "patrol": True},
         ],
     }
     with open(out_dir / "chunk_meta.json", "w", encoding="utf-8") as f:

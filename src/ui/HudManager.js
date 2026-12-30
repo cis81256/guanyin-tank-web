@@ -34,9 +34,11 @@ export class HudManager {
     if (this.el.netStatus) this.el.netStatus.textContent = text;
   }
 
-  update({ role, mode, driverView, tank, combat, chunk, timeLeft, rivalTank }) {
+  update({ role, mode, driverView, tank, combat, chunk, elapsedTime, rivalTank }) {
     this.el.roleBadge.textContent = `${mode === 'pvp' ? 'PvP 對戰' : 'Co-op 協作'} · ${role === 'driver' ? '駕駛兵' : '射擊士'}`;
-    this.el.timer.textContent = `${Math.max(0, timeLeft).toFixed(1)}s`;
+    const mins = Math.floor(elapsedTime / 60);
+    const secs = Math.floor(elapsedTime % 60);
+    this.el.timer.textContent = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')} 自由`;
     this.el.targets.textContent = mode === 'pvp'
       ? `對手 HP ${rivalTank ? Math.max(0, rivalTank.hp) : 100}%`
       : `剩餘標靶 ${combat.aliveTargetsCount}/${combat.targets.length}`;
@@ -112,98 +114,143 @@ export class HudManager {
     ctx.fillText(`HDG ${String(deg).padStart(3, '0')}°`, cx, h - 4);
   }
 
+  /** GTA / Taipei Rush style heading-up rotating radar centered on player */
   _drawMinimap(chunk, tank, targets, rivalTank) {
     const ctx = this.mCtx;
     const w = this.el.minimap.width, h = this.el.minimap.height;
+    const cx = w * 0.5, cy = h * 0.5;
+    const radarR = Math.min(w, h) * 0.48;
+    const viewMeters = 360; // 360m zoom radius around player on the 1000m map
+    const pxPerMeter = radarR / viewMeters;
+
     ctx.clearRect(0, 0, w, h);
 
+    // Clip to rounded tactical viewport
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, radarR, 0, Math.PI * 2);
+    ctx.clip();
+
+    ctx.fillStyle = '#0c1510';
+    ctx.fillRect(0, 0, w, h);
+
+    // Draw zoomed & heading-up rotated aerial/road map centered on player
     if (chunk.minimapBaseCanvas) {
-      ctx.drawImage(chunk.minimapBaseCanvas, 0, 0, w, h);
-    } else {
-      ctx.fillStyle = '#0e1812';
-      ctx.fillRect(0, 0, w, h);
+      const mapPxSize = chunk.size * pxPerMeter;
+      const pMapX = ((tank.pos.x + chunk.size * 0.5) / chunk.size) * mapPxSize;
+      const pMapY = ((tank.pos.z + chunk.size * 0.5) / chunk.size) * mapPxSize;
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(tank.hullYaw);
+      ctx.drawImage(chunk.minimapBaseCanvas, -pMapX, -pMapY, mapPxSize, mapPxSize);
+      ctx.restore();
     }
 
-    const toMini = (x, z) => [((x + chunk.size * 0.5) / chunk.size) * w, ((z + chunk.size * 0.5) / chunk.size) * h];
-    const [px, py] = toMini(tank.pos.x, tank.pos.z);
+    // Helper: world offset -> heading-up radar coordinates
+    const cosY = Math.cos(tank.hullYaw), sinY = Math.sin(tank.hullYaw);
+    const toRadar = (wx, wz) => {
+      const dx = wx - tank.pos.x;
+      const dz = wz - tank.pos.z;
+      const rx = (dx * cosY - dz * sinY) * pxPerMeter;
+      const ry = (dx * sinY + dz * cosY) * pxPerMeter;
+      return [cx + rx, cy + ry, Math.hypot(rx, ry)];
+    };
 
-    // Draw enemy targets + dashed bearing line to nearest target
+    // Enemy targets (clamped to radar edge if farther than viewMeters so direction is always visible)
     let nearest = null;
     let nearestD = Infinity;
     for (const t of targets) {
       if (!t.alive) continue;
-      const [mx, my] = toMini(t.x, t.z);
-      const d = Math.hypot(t.x - tank.pos.x, t.z - tank.pos.z);
-      if (d < nearestD) { nearestD = d; nearest = [mx, my]; }
-
+      const [tx, ty, distPx] = toRadar(t.x, t.z);
+      if (distPx < nearestD) { nearestD = distPx; nearest = [tx, ty, distPx]; }
+      let bx = tx, by = ty;
+      const outOfView = distPx > radarR - 7;
+      if (outOfView) {
+        const k = (radarR - 7) / distPx;
+        bx = cx + (tx - cx) * k;
+        by = cy + (ty - cy) * k;
+      }
       ctx.fillStyle = '#ff3b3b';
       ctx.strokeStyle = '#ffffff';
       ctx.lineWidth = 1.2;
-      ctx.beginPath(); ctx.arc(mx, my, 4, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(bx, by, outOfView ? 3.2 : 4.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
     }
 
+    // Dashed bearing line to nearest target
     if (nearest) {
+      const k = nearest[2] > radarR - 7 ? (radarR - 7) / nearest[2] : 1;
       ctx.save();
-      ctx.strokeStyle = 'rgba(255, 90, 90, 0.55)';
+      ctx.strokeStyle = 'rgba(255, 95, 95, 0.55)';
       ctx.setLineDash([3, 3]);
       ctx.lineWidth = 1;
-      ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(nearest[0], nearest[1]); ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.lineTo(cx + (nearest[0] - cx) * k, cy + (nearest[1] - cy) * k);
+      ctx.stroke();
       ctx.restore();
     }
 
     if (rivalTank) {
-      const [rx, ry] = toMini(rivalTank.pos.x, rivalTank.pos.z);
+      const [rx, ry, distPx] = toRadar(rivalTank.pos.x, rivalTank.pos.z);
+      const k = distPx > radarR - 7 ? (radarR - 7) / distPx : 1;
       ctx.fillStyle = '#ff9f1c';
-      ctx.strokeStyle = '#fff';
+      ctx.strokeStyle = '#ffffff';
       ctx.lineWidth = 1.5;
-      ctx.beginPath(); ctx.arc(rx, ry, 5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(cx + (rx - cx) * k, cy + (ry - cy) * k, 5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
     }
 
-    // Pulsing beacon ring around player so position is unmistakable
-    const pulse = (performance.now() * 0.003) % 1;
-    ctx.strokeStyle = `rgba(92, 225, 230, ${(1 - pulse) * 0.9})`;
-    ctx.lineWidth = 1.8;
-    ctx.beginPath(); ctx.arc(px, py, 6 + pulse * 14, 0, Math.PI * 2); ctx.stroke();
+    // Pulsing cyan beacon at center
+    const pulse = (performance.now() * 0.0028) % 1;
+    ctx.strokeStyle = `rgba(0, 245, 255, ${(1 - pulse) * 0.85})`;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.arc(cx, cy, 7 + pulse * 16, 0, Math.PI * 2); ctx.stroke();
 
-    // Turret view cone (bright amber)
-    const turretWorldYaw = tank.hullYaw + tank.turretRelYaw;
+    // Turret view cone (relative to hull, since hull is always UP!)
     ctx.save();
-    ctx.translate(px, py);
-    ctx.rotate(-turretWorldYaw);
-    ctx.fillStyle = 'rgba(255, 212, 71, 0.28)';
+    ctx.translate(cx, cy);
+    ctx.rotate(-tank.turretRelYaw);
+    ctx.fillStyle = 'rgba(255, 212, 71, 0.30)';
     ctx.beginPath();
     ctx.moveTo(0, 0);
-    ctx.arc(0, 0, 28, -Math.PI * 0.5 - 0.32, -Math.PI * 0.5 + 0.32);
+    ctx.arc(0, 0, 32, -Math.PI * 0.5 - 0.32, -Math.PI * 0.5 + 0.32);
     ctx.closePath();
     ctx.fill();
     ctx.strokeStyle = '#ffd447';
-    ctx.lineWidth = 1.4;
-    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -24); ctx.stroke();
+    ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -28); ctx.stroke();
     ctx.restore();
 
-    // High-contrast player hull arrow (bright cyan fill + thick white outline)
-    ctx.save();
-    ctx.translate(px, py);
-    ctx.rotate(-tank.hullYaw);
+    // Fixed center cyan player arrow (always pointing UP = forward!)
     ctx.fillStyle = '#00f5ff';
     ctx.strokeStyle = '#ffffff';
     ctx.lineWidth = 1.8;
     ctx.beginPath();
-    ctx.moveTo(0, -8); ctx.lineTo(6, 6); ctx.lineTo(0, 3); ctx.lineTo(-6, 6); ctx.closePath();
+    ctx.moveTo(cx, cy - 8); ctx.lineTo(cx + 6, cy + 6); ctx.lineTo(cx, cy + 3); ctx.lineTo(cx - 6, cy + 6); ctx.closePath();
     ctx.fill();
     ctx.stroke();
+
     ctx.restore();
 
-    // North badge & live coordinates
-    ctx.fillStyle = 'rgba(0,0,0,0.65)';
-    ctx.fillRect(3, 3, 16, 14);
-    ctx.fillRect(3, h - 16, w - 6, 13);
+    // Outer tactical ring + orbiting North ('N') marker
+    ctx.strokeStyle = 'rgba(92, 225, 230, 0.6)';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath(); ctx.arc(cx, cy, radarR, 0, Math.PI * 2); ctx.stroke();
+
+    const nx = cx + Math.sin(tank.hullYaw) * (radarR - 8);
+    const ny = cy - Math.cos(tank.hullYaw) * (radarR - 8);
+    ctx.fillStyle = '#09110d';
+    ctx.beginPath(); ctx.arc(nx, ny, 7, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#ffd447';
-    ctx.font = 'bold 10px Consolas, monospace';
+    ctx.font = 'bold 9px Consolas, monospace';
     ctx.textAlign = 'center';
-    ctx.fillText('N', 11, 13);
-    ctx.fillStyle = '#00f5ff';
-    ctx.font = '9px Consolas, monospace';
-    ctx.fillText(`YOU (${Math.round(tank.pos.x)}, ${Math.round(-tank.pos.z)})`, w * 0.5, h - 6);
+    ctx.textBaseline = 'middle';
+    ctx.fillText('N', nx, ny + 0.5);
+    ctx.textBaseline = 'alphabetic';
   }
 }

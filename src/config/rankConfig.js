@@ -38,7 +38,9 @@ export const RANK_TIERS = [
 export function evaluateMatch(stats) {
   const accuracy = stats.shots > 0 ? stats.hits / stats.shots : 0;
   const destroyRatio = stats.totalTargets > 0 ? stats.kills / stats.totalTargets : 0;
-  const timeRatio = stats.timeLimit > 0 ? Math.max(0, stats.timeLeft / stats.timeLimit) : 0;
+  const timeRatio = stats.timeLimit > 0
+    ? Math.max(0, stats.timeLeft / stats.timeLimit)
+    : Math.max(0.4, 1 - (stats.elapsedTime || 0) / 300);
   // Mud passing efficiency: average speed in mud vs mud time penalty
   const mudEff = stats.mudTime < 1 ? 1.0 : Math.min(1.0, (stats.mudDist / stats.mudTime) / 5.5);
 

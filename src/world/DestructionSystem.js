@@ -2,37 +2,55 @@ import * as THREE from 'three';
 
 function makeBuildingTexture(kind) {
   const c = document.createElement('canvas');
-  c.width = 128;
-  c.height = 128;
+  c.width = 256;
+  c.height = 256;
   const ctx = c.getContext('2d');
   if (kind === 'rc') {
-    ctx.fillStyle = '#aeb3b6';
-    ctx.fillRect(0, 0, 128, 128);
-    ctx.strokeStyle = 'rgba(70,76,82,0.35)';
-    for (let y = 0; y < 128; y += 16) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(128, y); ctx.stroke(); }
-    for (let x = 0; x < 128; x += 32) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, 128); ctx.stroke(); }
-    ctx.fillStyle = '#33424d';
-    for (let y = 20; y < 110; y += 36) {
-      for (let x = 10; x < 115; x += 32) ctx.fillRect(x, y, 16, 18);
+    // Classic Taiwanese townhouse ceramic tile facade + ground-floor rolling shutter
+    ctx.fillStyle = '#d4cec2';
+    ctx.fillRect(0, 0, 256, 256);
+    ctx.strokeStyle = 'rgba(110,104,96,0.22)';
+    for (let y = 0; y < 256; y += 16) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(256, y); ctx.stroke(); }
+    for (let x = 0; x < 256; x += 32) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, 256); ctx.stroke(); }
+    // Floor slabs
+    ctx.fillStyle = '#9c978d';
+    ctx.fillRect(0, 82, 256, 8);
+    ctx.fillRect(0, 168, 256, 8);
+    // Upper windows with aluminum frames
+    for (const wy of [22, 108]) {
+      for (const wx of [22, 102, 182]) {
+        ctx.fillStyle = '#d8dee4';
+        ctx.fillRect(wx - 3, wy - 3, 52, 44);
+        ctx.fillStyle = '#253948';
+        ctx.fillRect(wx, wy, 46, 38);
+        ctx.fillStyle = 'rgba(180,220,245,0.25)';
+        ctx.fillRect(wx + 3, wy + 3, 18, 32);
+      }
     }
+    // Ground floor arcade / metal rolling shutter (鐵捲門)
+    ctx.fillStyle = '#5c666e';
+    ctx.fillRect(16, 186, 224, 70);
+    ctx.fillStyle = 'rgba(255,255,255,0.12)';
+    for (let y = 190; y < 256; y += 6) ctx.fillRect(16, y, 224, 2);
   } else if (kind === 'tin') {
-    ctx.fillStyle = '#6f7e8a';
-    ctx.fillRect(0, 0, 128, 128);
-    for (let x = 0; x < 128; x += 8) {
-      ctx.fillStyle = x % 16 === 0 ? 'rgba(255,255,255,0.14)' : 'rgba(0,0,0,0.16)';
-      ctx.fillRect(x, 0, 4, 128);
+    ctx.fillStyle = '#6c7d8a';
+    ctx.fillRect(0, 0, 256, 256);
+    for (let x = 0; x < 256; x += 12) {
+      ctx.fillStyle = x % 24 === 0 ? 'rgba(255,255,255,0.16)' : 'rgba(0,0,0,0.18)';
+      ctx.fillRect(x, 0, 6, 256);
     }
-    ctx.fillStyle = 'rgba(138,76,42,0.28)';
-    ctx.fillRect(0, 96, 128, 32);
+    // Weathering rust at bottom
+    ctx.fillStyle = 'rgba(138,72,38,0.34)';
+    ctx.fillRect(0, 198, 256, 58);
   } else {
-    ctx.fillStyle = '#9c4b37';
-    ctx.fillRect(0, 0, 128, 128);
-    ctx.strokeStyle = '#cbbba6';
+    ctx.fillStyle = '#9e4d38';
+    ctx.fillRect(0, 0, 256, 256);
+    ctx.strokeStyle = '#cab9a2';
     ctx.lineWidth = 2;
-    for (let y = 0; y < 128; y += 16) {
-      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(128, y); ctx.stroke();
+    for (let y = 0; y < 256; y += 16) {
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(256, y); ctx.stroke();
       const off = (y / 16) % 2 ? 16 : 0;
-      for (let x = off; x < 128; x += 32) {
+      for (let x = off; x < 256; x += 32) {
         ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y + 16); ctx.stroke();
       }
     }
@@ -43,6 +61,35 @@ function makeBuildingTexture(kind) {
   return tex;
 }
 
+function makeShopSignTexture(text, bg, fg = '#ffffff') {
+  const c = document.createElement('canvas');
+  c.width = 64;
+  c.height = 192;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, 64, 192);
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(4, 4, 56, 184);
+  ctx.fillStyle = fg;
+  ctx.font = 'bold 30px "Microsoft JhengHei", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const chars = [...text];
+  chars.forEach((ch, idx) => ctx.fillText(ch, 32, 34 + idx * 38));
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+const SHOP_SIGNS = [
+  ['觀音五金', '#1e5aa8', '#fff'],
+  ['農會超市', '#1f7a3e', '#fff'],
+  ['古早便當', '#c9382b', '#ffeb85'],
+  ['輪胎保養', '#d97706', '#111'],
+  ['冷飲冰品', '#0e7490', '#fff'],
+];
+
 export class DestructionSystem {
   constructor(scene, chunkLoader, audio) {
     this.scene = scene;
@@ -51,11 +98,14 @@ export class DestructionSystem {
     this.group = new THREE.Group();
     this.scene.add(this.group);
 
-    this.rcMat = new THREE.MeshLambertMaterial({ map: makeBuildingTexture('rc') });
-    this.tinMat = new THREE.MeshLambertMaterial({ map: makeBuildingTexture('tin') });
-    this.brickMat = new THREE.MeshLambertMaterial({ map: makeBuildingTexture('brick') });
-    this.roofMat = new THREE.MeshLambertMaterial({ color: 0x585e64 });
-    this.rubbleMat = new THREE.MeshLambertMaterial({ color: 0x6b6257 });
+    this.rcMat = new THREE.MeshStandardMaterial({ map: makeBuildingTexture('rc'), roughness: 0.82, metalness: 0.05 });
+    this.tinMat = new THREE.MeshStandardMaterial({ map: makeBuildingTexture('tin'), roughness: 0.55, metalness: 0.45 });
+    this.brickMat = new THREE.MeshStandardMaterial({ map: makeBuildingTexture('brick'), roughness: 0.9, metalness: 0.04 });
+    this.roofMat = new THREE.MeshStandardMaterial({ color: 0x5c6268, roughness: 0.88 });
+    this.rubbleMat = new THREE.MeshStandardMaterial({ color: 0x6b6257, roughness: 0.95 });
+    this.steelMat = new THREE.MeshStandardMaterial({ color: 0xd8e0e6, roughness: 0.25, metalness: 0.85 });
+    this.acMat = new THREE.MeshStandardMaterial({ color: 0xe3e5e0, roughness: 0.7 });
+    this.tinRoofMat = new THREE.MeshStandardMaterial({ color: 0x2e6048, roughness: 0.5, metalness: 0.4 });
 
     this.buildings = [];
     this.debris = [];
@@ -64,6 +114,7 @@ export class DestructionSystem {
   }
 
   loadBuildings(list) {
+    let signIdx = 0;
     for (const b of list) {
       if (!b.pts || b.pts.length < 3) continue;
       let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
@@ -80,16 +131,61 @@ export class DestructionSystem {
       const cz = (minZ + maxZ) * 0.5;
       const baseY = this.chunk.getGroundHeight(cx, cz);
 
+      const bGroup = new THREE.Group();
+      bGroup.position.set(cx, baseY, cz);
+
       const mat = !b.destructible ? this.rcMat : (b.material === 'tin' ? this.tinMat : this.brickMat);
       const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), [mat, mat, this.roofMat, mat, mat, mat]);
-      mesh.position.set(cx, baseY + h * 0.5, cz);
+      mesh.position.y = h * 0.5;
       mesh.castShadow = true;
       mesh.receiveShadow = true;
-      this.group.add(mesh);
+      bGroup.add(mesh);
       this.chunk.cameraColliders.push(mesh);
 
+      if (!b.destructible && h >= 6.5) {
+        // Taiwanese townhouse rooftop details: corrugated green tin awning + stainless water tower + AC units
+        const tinAdd = new THREE.Mesh(new THREE.BoxGeometry(w * 0.72, 2.2, d * 0.65), this.tinRoofMat);
+        tinAdd.position.set(-w * 0.08, h + 1.1, 0);
+        tinAdd.castShadow = true;
+        bGroup.add(tinAdd);
+
+        // Shiny stainless steel rooftop water tower (不鏽鋼水塔)
+        const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.75, 1.9, 10), this.steelMat);
+        tank.position.set(w * 0.28, h + 1.3, d * 0.22);
+        tank.castShadow = true;
+        bGroup.add(tank);
+        const cap = new THREE.Mesh(new THREE.ConeGeometry(0.78, 0.35, 10), this.steelMat);
+        cap.position.set(w * 0.28, h + 2.4, d * 0.22);
+        bGroup.add(cap);
+
+        // AC outdoor units on front wall
+        for (const ax of [-w * 0.25, w * 0.25]) {
+          const ac = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.65, 0.45), this.acMat);
+          ac.position.set(ax, h * 0.48, d * 0.5 + 0.24);
+          bGroup.add(ac);
+        }
+
+        // Taiwanese vertical commercial signboard (直式招牌)
+        if (b.kind === 'commercial' || b.kind === 'apartments') {
+          const [txt, bg, fg] = SHOP_SIGNS[signIdx++ % SHOP_SIGNS.length];
+          const signMat = new THREE.MeshStandardMaterial({ map: makeShopSignTexture(txt, bg, fg), roughness: 0.4 });
+          const sign = new THREE.Mesh(new THREE.BoxGeometry(0.22, 3.6, 1.1), signMat);
+          sign.position.set(w * 0.5 + 0.65, h * 0.55, d * 0.32);
+          bGroup.add(sign);
+        }
+      } else if (b.destructible && b.kind !== 'low_wall' && b.kind !== 'tin_fence') {
+        // Sloped corrugated roof for rural sheds / barns
+        const roof = new THREE.Mesh(new THREE.BoxGeometry(w + 0.6, 0.22, d + 0.6), this.tinRoofMat);
+        roof.position.y = h + 0.14;
+        roof.rotation.z = 0.08;
+        roof.castShadow = true;
+        bGroup.add(roof);
+      }
+
+      this.group.add(bGroup);
+
       const rec = {
-        mesh,
+        mesh: bGroup,
         destructible: !!b.destructible,
         destroyed: false,
         cx, cz, baseY,
@@ -103,7 +199,6 @@ export class DestructionSystem {
     }
   }
 
-  /** Resolves tank collision against buildings; returns { hitRc, destroyed, pushX, pushZ }. */
   resolveTankCollision(x, z, radius, speedKmh) {
     let pushX = 0, pushZ = 0, hitRc = false, destroyed = false;
     for (const b of this.buildings) {
@@ -130,7 +225,6 @@ export class DestructionSystem {
     return { hitRc, destroyed, pushX, pushZ };
   }
 
-  /** Projectile hit or splash against buildings. */
   handleExplosion(point, ammo, splashRadius) {
     let collapsed = 0;
     for (const b of this.buildings) {
@@ -157,7 +251,6 @@ export class DestructionSystem {
     this.destroyedCount++;
     this.audio?.playCollapse();
 
-    // Low rubble pile
     const rubble = new THREE.Mesh(
       new THREE.BoxGeometry(b.halfW * 2.05, 0.55, b.halfD * 2.05),
       this.rubbleMat,
@@ -165,7 +258,6 @@ export class DestructionSystem {
     rubble.position.set(b.cx, b.baseY + 0.22, b.cz);
     this.group.add(rubble);
 
-    // Debris chunks + dust puffs
     const chunkMat = b.material === 'tin' ? this.tinMat : this.brickMat;
     for (let i = 0; i < 14; i++) {
       const m = new THREE.Mesh(
@@ -187,7 +279,6 @@ export class DestructionSystem {
       });
     }
 
-    // Dust puffs
     const dustMat = new THREE.MeshBasicMaterial({ color: 0xb7ab99, transparent: true, opacity: 0.7 });
     for (let i = 0; i < 10; i++) {
       const d = new THREE.Mesh(new THREE.SphereGeometry(0.9 + Math.random() * 1.1, 6, 6), dustMat.clone());

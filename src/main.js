@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { Sky } from 'three/examples/jsm/objects/Sky.js';
 import './style.css';
 import { ChunkLoader } from './world/ChunkLoader.js';
 import { DestructionSystem } from './world/DestructionSystem.js';
@@ -11,7 +12,12 @@ import { Multiplayer } from './net/Multiplayer.js';
 import { HudManager } from './ui/HudManager.js';
 import { ResultModal } from './ui/ResultModal.js';
 
-const MATCH_TIME = 120;
+const SKY_MODES = [
+  { label: '☀ 正午', elev: 42, azim: 145, fog: 0xb9d2e8, hemiSky: 0xdff0ff, hemiGnd: 0x4f6139, sunCol: 0xfff5e0, sunInt: 2.3, exp: 1.05 },
+  { label: '🌇 黃昏', elev: 9, azim: 245, fog: 0xd99b72, hemiSky: 0xffb380, hemiGnd: 0x3b3528, sunCol: 0xff8c42, sunInt: 2.5, exp: 0.96 },
+  { label: '🌅 清晨', elev: 16, azim: 85, fog: 0xc2d8e4, hemiSky: 0xd4e8f8, hemiGnd: 0x46563b, sunCol: 0xffdfba, sunInt: 2.0, exp: 1.02 },
+];
+let skyModeIdx = 0;
 
 const viewport = document.getElementById('viewport');
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -19,33 +25,63 @@ renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.08;
+renderer.toneMappingExposure = 1.05;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 viewport.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0xb8cad8);
-scene.fog = new THREE.FogExp2(0xb8cad8, 0.0022);
+scene.background = new THREE.Color(0xb9d2e8);
+scene.fog = new THREE.FogExp2(0xb9d2e8, 0.0012);
+
+const sky = new Sky();
+sky.scale.setScalar(4500);
+scene.add(sky);
 
 const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
 
-const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.3, 1200);
-scene.add(new THREE.HemisphereLight(0xeef5ff, 0x4c5838, 0.95));
-const sun = new THREE.DirectionalLight(0xfff4df, 2.1);
+const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.3, 1800);
+const hemi = new THREE.HemisphereLight(0xdff0ff, 0x4f6139, 0.95);
+scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xfff5e0, 2.3);
 sun.position.set(-70, 110, 55);
 sun.castShadow = true;
 sun.shadow.mapSize.set(1024, 1024);
 sun.shadow.camera.near = 10;
-sun.shadow.camera.far = 320;
-sun.shadow.camera.left = -85;
-sun.shadow.camera.right = 85;
-sun.shadow.camera.top = 85;
-sun.shadow.camera.bottom = -85;
+sun.shadow.camera.far = 360;
+sun.shadow.camera.left = -95;
+sun.shadow.camera.right = 95;
+sun.shadow.camera.top = 95;
+sun.shadow.camera.bottom = -95;
 sun.shadow.bias = -0.0008;
 scene.add(sun);
 scene.add(sun.target);
+
+const sunDir = new THREE.Vector3();
+function applySkyMode(idx) {
+  skyModeIdx = idx % SKY_MODES.length;
+  const m = SKY_MODES[skyModeIdx];
+  const u = sky.material.uniforms;
+  u.turbidity.value = m.elev < 15 ? 8.5 : 3.2;
+  u.rayleigh.value = m.elev < 15 ? 2.6 : 1.4;
+  u.mieCoefficient.value = 0.005;
+  u.mieDirectionalG.value = 0.82;
+  const phi = THREE.MathUtils.degToRad(90 - m.elev);
+  const theta = THREE.MathUtils.degToRad(m.azim);
+  sunDir.setFromSphericalCoords(1, phi, theta);
+  u.sunPosition.value.copy(sunDir);
+  scene.fog.color.setHex(m.fog);
+  scene.background.setHex(m.fog);
+  hemi.color.setHex(m.hemiSky);
+  hemi.groundColor.setHex(m.hemiGnd);
+  sun.color.setHex(m.sunCol);
+  sun.intensity = m.sunInt;
+  renderer.toneMappingExposure = m.exp;
+  const btn = document.getElementById('btn-sky-time');
+  if (btn) btn.textContent = m.label;
+}
+applySkyMode(0);
 
 const audio = new TankAudio();
 const chunk = new ChunkLoader(scene);
@@ -58,7 +94,7 @@ let rivalTank = null;
 let mode = 'coop';
 let role = 'driver';
 let running = false;
-let timeLeft = MATCH_TIME;
+let elapsedTime = 0;
 let netAcc = 0;
 
 const input = { forward: false, backward: false, left: false, right: false };
@@ -84,7 +120,7 @@ function fireCurrentGun() {
   audio.init();
   const { pos, dir } = tank.getMuzzleWorld();
   if (combat.fire(pos, dir, 'local', combat.ammo)) {
-    tank.shake = Math.max(tank.shake, 0.35);
+    tank.triggerFireRecoil();
     mp.send({ type: 'fire', pos: pos.toArray(), dir: dir.toArray(), ammo: combat.ammo });
   }
 }
@@ -104,7 +140,7 @@ function handleNetMessage(msg) {
       tank.hullYaw = msg.hullYaw;
       tank.speed = msg.speed;
       tank.surface = msg.surface;
-      timeLeft = msg.timeLeft;
+      elapsedTime = msg.elapsedTime ?? elapsedTime;
       tank.syncModel();
     } else if (msg.type === 'turret' && role === 'driver') {
       tank.turretRelYaw = msg.turretRelYaw;
@@ -158,6 +194,7 @@ async function boot() {
   });
 
   // HUD controls
+  document.getElementById('btn-sky-time')?.addEventListener('click', () => applySkyMode(skyModeIdx + 1));
   hud.el.viewBtn.addEventListener('click', () => tank.toggleDriverView());
   hud.el.roleBtn.addEventListener('click', () => { role = role === 'driver' ? 'gunner' : 'driver'; });
   document.getElementById('btn-finish-now').addEventListener('click', () => finishMatch());
@@ -174,7 +211,7 @@ async function boot() {
 }
 
 function startMatch() {
-  timeLeft = MATCH_TIME;
+  elapsedTime = 0;
   running = true;
   cruiseActive = false;
   input.forward = input.backward = input.left = input.right = false;
@@ -212,8 +249,9 @@ function finishMatch() {
     hits: combat.hits,
     kills: mode === 'pvp' ? (rivalTank && rivalTank.hp <= 0 ? 1 : 0) : combat.kills,
     totalTargets: mode === 'pvp' ? 1 : combat.targets.length,
-    timeLeft,
-    timeLimit: MATCH_TIME,
+    timeLeft: 0,
+    timeLimit: 0,
+    elapsedTime,
     mudTime: tank.mudTime,
     mudDist: tank.mudDist,
     maxSpeedKmh: tank.maxSpeedKmh,
@@ -379,10 +417,10 @@ function animate(now = performance.now()) {
   destruction.update(dt);
 
   if (tank && running) {
-    sun.position.set(tank.pos.x - 65, tank.pos.y + 105, tank.pos.z + 55);
+    sun.position.copy(tank.pos).addScaledVector(sunDir, 150);
     sun.target.position.copy(tank.pos);
     sun.target.updateMatrixWorld();
-    timeLeft = Math.max(0, timeLeft - dt);
+    elapsedTime += dt;
     const canDrive = (mode === 'pvp') || (role === 'driver') || !mp.connected;
     tank.update(dt, input, canDrive);
     combat.update(dt, mode === 'pvp' ? rivalTank : null, (dmg) => {
@@ -398,7 +436,7 @@ function animate(now = performance.now()) {
       netAcc = 0;
       if (mode === 'coop') {
         if (role === 'driver') {
-          mp.send({ type: 'hull', x: tank.pos.x, y: tank.pos.y, z: tank.pos.z, hullYaw: tank.hullYaw, speed: tank.speed, surface: tank.surface, timeLeft });
+          mp.send({ type: 'hull', x: tank.pos.x, y: tank.pos.y, z: tank.pos.z, hullYaw: tank.hullYaw, speed: tank.speed, surface: tank.surface, elapsedTime });
         } else {
           mp.send({ type: 'turret', turretRelYaw: tank.turretRelYaw, gunPitch: tank.gunPitch });
         }
@@ -407,14 +445,14 @@ function animate(now = performance.now()) {
       }
     }
 
-    hud.update({ role, mode, driverView: tank.driverView, tank, combat, chunk, timeLeft, rivalTank: mode === 'pvp' ? rivalTank : null });
+    hud.update({ role, mode, driverView: tank.driverView, tank, combat, chunk, elapsedTime, rivalTank: mode === 'pvp' ? rivalTank : null });
     if (touchFireEl) {
       const loading = combat.reloadLeft > 0;
       touchFireEl.classList.toggle('reloading', loading);
       touchFireEl.textContent = loading ? `${combat.reloadLeft.toFixed(1)}s` : 'FIRE 開火';
     }
 
-    if (timeLeft <= 0 || (mode === 'coop' && combat.targets.length > 0 && combat.aliveTargetsCount === 0)) {
+    if (mode === 'coop' && combat.targets.length > 0 && combat.aliveTargetsCount === 0) {
       finishMatch();
     }
   } else if (tank) {

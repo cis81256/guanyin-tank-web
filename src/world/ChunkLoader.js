@@ -24,20 +24,19 @@ function makeAsphaltTexture() {
   c.width = 256;
   c.height = 256;
   const ctx = c.getContext('2d');
-  ctx.fillStyle = '#3a3d42';
+  ctx.fillStyle = '#383b40';
   ctx.fillRect(0, 0, 256, 256);
-  // Subtle tarmac grain
   for (let i = 0; i < 4500; i++) {
-    const v = 46 + ((i * 37) % 28);
+    const v = 45 + ((i * 37) % 26);
     ctx.fillStyle = `rgb(${v},${v + 1},${v + 3})`;
     ctx.fillRect((i * 73) % 256, (i * 139) % 256, 2, 2);
   }
-  // White shoulder edge lines
-  ctx.fillStyle = 'rgba(235, 240, 235, 0.85)';
+  // White shoulder lines
+  ctx.fillStyle = 'rgba(240, 245, 240, 0.88)';
   ctx.fillRect(14, 0, 6, 256);
   ctx.fillRect(236, 0, 6, 256);
-  // Double yellow Taiwan rural road center line
-  ctx.fillStyle = '#e5b832';
+  // Double yellow Taiwan center lines
+  ctx.fillStyle = '#f0be2e';
   ctx.fillRect(122, 0, 4, 256);
   ctx.fillRect(130, 0, 4, 256);
 
@@ -49,18 +48,87 @@ function makeAsphaltTexture() {
   return tex;
 }
 
-const DEFAULT_ROADS = [
-  { pts: [[-250, 18], [-80, 14], [20, 8], [120, -4], [250, -15]], width: 9.2 },
-  { pts: [[-15, -250], [-12, -90], [-8, 12], [-2, 115], [6, 250]], width: 7.8 },
-  { pts: [[95, -250], [92, -60], [96, 80], [105, 250]], width: 5.8 },
-];
+function makeRoadSignTexture(line1, line2) {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 128;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#0d6e42';
+  ctx.fillRect(0, 0, 256, 128);
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 8;
+  ctx.strokeRect(6, 6, 244, 116);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 38px "Microsoft JhengHei", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(line1, 128, 46);
+  ctx.font = 'bold 26px "Microsoft JhengHei", sans-serif';
+  ctx.fillStyle = '#e8fff2';
+  ctx.fillText(line2, 128, 90);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function makeCrosswalkTexture() {
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 64;
+  const ctx = c.getContext('2d');
+  ctx.clearRect(0, 0, 128, 64);
+  ctx.fillStyle = 'rgba(245,248,245,0.88)';
+  for (let x = 6; x < 122; x += 20) ctx.fillRect(x, 6, 10, 52);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/** Iconic Taiwan blue flatbed truck (藍白小發財車) */
+function createBlueTruck() {
+  const g = new THREE.Group();
+  const blueMat = new THREE.MeshStandardMaterial({ color: 0x1e60a8, roughness: 0.45, metalness: 0.25 });
+  const whiteMat = new THREE.MeshStandardMaterial({ color: 0xedf1f4, roughness: 0.5 });
+  const glassMat = new THREE.MeshStandardMaterial({ color: 0x1e3545, roughness: 0.15, metalness: 0.6 });
+  const wheelMat = new THREE.MeshStandardMaterial({ color: 0x1e1f20, roughness: 0.9 });
+
+  const cab = new THREE.Mesh(new THREE.BoxGeometry(1.75, 1.45, 1.55), blueMat);
+  cab.position.set(0, 1.15, 1.35);
+  cab.castShadow = true;
+  g.add(cab);
+
+  const wind = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.62, 0.08), glassMat);
+  wind.position.set(0, 1.4, 2.13);
+  g.add(wind);
+
+  const bed = new THREE.Mesh(new THREE.BoxGeometry(1.85, 0.55, 2.75), blueMat);
+  bed.position.set(0, 0.9, -0.85);
+  bed.castShadow = true;
+  g.add(bed);
+
+  const tarp = new THREE.Mesh(new THREE.BoxGeometry(1.72, 1.1, 2.5), whiteMat);
+  tarp.position.set(0, 1.65, -0.85);
+  tarp.castShadow = true;
+  g.add(tarp);
+
+  const wGeo = new THREE.CylinderGeometry(0.36, 0.36, 0.26, 10);
+  wGeo.rotateZ(Math.PI / 2);
+  for (const wx of [-0.88, 0.88]) {
+    for (const wz of [-1.45, 1.35]) {
+      const w = new THREE.Mesh(wGeo, wheelMat);
+      w.position.set(wx, 0.36, wz);
+      g.add(w);
+    }
+  }
+  return g;
+}
 
 export class ChunkLoader {
   constructor(scene) {
     this.scene = scene;
     this.group = new THREE.Group();
     this.scene.add(this.group);
-    this.size = 500;
+    this.size = 1000;
     this.hMin = -4;
     this.hMax = 4;
     this.heightData = null;
@@ -69,11 +137,11 @@ export class ChunkLoader {
     this.bridges = [];
     this.guardrails = [];
     this.turbines = [];
+    this.clouds = [];
+    this.traffic = [];
     this.cameraColliders = [];
     this.meta = null;
     this.buildingsData = [];
-    this.grassMesh = null;
-    this.windTime = 0;
   }
 
   async load(chunkPath = './chunks/chunk_0_0') {
@@ -88,7 +156,7 @@ export class ChunkLoader {
     ]);
 
     this.meta = meta;
-    this.size = meta.sizeMeters || 500;
+    this.size = meta.sizeMeters || 1000;
     this.hMin = meta.heightRange?.min ?? -4;
     this.hMax = meta.heightRange?.max ?? 4;
     this.buildingsData = buildings;
@@ -100,13 +168,17 @@ export class ChunkLoader {
     const orthoTex = new THREE.Texture(orthoImg);
     orthoTex.needsUpdate = true;
 
+    const roads = meta.roads || [];
     this._buildTerrain(orthoTex);
     this._buildBridges(bridges);
-    this._build3DRoads(meta.roads || DEFAULT_ROADS);
+    this._build3DRoads(roads);
+    this._buildStreetFurniture(roads);
     this._buildVegetation(buildings, meta.enemySpawns || []);
     this._buildWindTurbines(meta.windTurbines || []);
+    this._buildClouds();
+    this._buildTraffic(roads);
     this._buildProps(props.proceduralProps || []);
-    this._buildMinimapBase(orthoImg, buildings, bridges);
+    this._buildMinimapBase(orthoImg, roads, buildings, bridges);
     return { meta, buildings, bridges };
   }
 
@@ -171,7 +243,7 @@ export class ChunkLoader {
   _buildTerrain(orthoTex) {
     orthoTex.colorSpace = THREE.SRGBColorSpace;
     orthoTex.anisotropy = 8;
-    const segs = 160;
+    const segs = 180;
     const geo = new THREE.PlaneGeometry(this.size, this.size, segs, segs);
     geo.rotateX(-Math.PI / 2);
     const pos = geo.attributes.position;
@@ -179,27 +251,27 @@ export class ChunkLoader {
       pos.setY(i, this._sampleHeightRaw(pos.getX(i), pos.getZ(i)));
     }
     geo.computeVertexNormals();
-    const mat = new THREE.MeshStandardMaterial({ map: orthoTex, roughness: 0.94, metalness: 0.02 });
+    const mat = new THREE.MeshStandardMaterial({ map: orthoTex, roughness: 0.92, metalness: 0.04 });
     this.terrainMesh = new THREE.Mesh(geo, mat);
     this.terrainMesh.receiveShadow = true;
     this.group.add(this.terrainMesh);
     this.cameraColliders.push(this.terrainMesh);
 
+    // Reflective canal water
     const waterGeo = new THREE.PlaneGeometry(this.size, this.size);
     waterGeo.rotateX(-Math.PI / 2);
-    const waterMat = new THREE.MeshStandardMaterial({ color: 0x264844, roughness: 0.25, metalness: 0.2, transparent: true, opacity: 0.78 });
+    const waterMat = new THREE.MeshStandardMaterial({ color: 0x244f54, roughness: 0.14, metalness: 0.55, transparent: true, opacity: 0.82 });
     const water = new THREE.Mesh(waterGeo, waterMat);
-    water.position.y = -1.15;
+    water.position.y = -1.1;
     this.group.add(water);
   }
 
-  /** Raised 3D asphalt road strips with double-yellow center lines, white shoulders & roadside utility poles. */
   _build3DRoads(roads) {
     const baseTex = makeAsphaltTexture();
-    const poleMat = new THREE.MeshStandardMaterial({ color: 0x7c807c, roughness: 0.85 });
-    const armMat = new THREE.MeshStandardMaterial({ color: 0x4b4e50, roughness: 0.7 });
-    const poleGeo = new THREE.CylinderGeometry(0.14, 0.2, 8.2, 6);
-    const armGeo = new THREE.BoxGeometry(1.8, 0.14, 0.14);
+    const poleMat = new THREE.MeshStandardMaterial({ color: 0x7a7e7b, roughness: 0.85 });
+    const armMat = new THREE.MeshStandardMaterial({ color: 0x45494b, roughness: 0.7 });
+    const poleGeo = new THREE.CylinderGeometry(0.14, 0.21, 8.6, 6);
+    const armGeo = new THREE.BoxGeometry(1.9, 0.14, 0.14);
 
     for (const rd of roads) {
       const pts = rd.pts;
@@ -213,8 +285,7 @@ export class ChunkLoader {
         const ux = dx / len, uz = dz / len;
         const rx = -uz, rz = ux;
 
-        // Subdivide ribbon along terrain so road hugs elevation and bridges cleanly
-        const steps = Math.max(4, Math.ceil(len / 8));
+        const steps = Math.max(6, Math.ceil(len / 10));
         const positions = [];
         const uvs = [];
         const indices = [];
@@ -224,8 +295,8 @@ export class ChunkLoader {
           const cz = z1 + dz * t;
           const lx = cx - rx * (w * 0.5), lz = cz - rz * (w * 0.5);
           const rxp = cx + rx * (w * 0.5), rzp = cz + rz * (w * 0.5);
-          const ly = this.getGroundHeight(lx, lz) + 0.08;
-          const ry = this.getGroundHeight(rxp, rzp) + 0.08;
+          const ly = this.getGroundHeight(lx, lz) + 0.09;
+          const ry = this.getGroundHeight(rxp, rzp) + 0.09;
           positions.push(lx, ly, lz, rxp, ry, rzp);
           uvs.push(0, (t * len) / 14, 1, (t * len) / 14);
           if (s < steps) {
@@ -238,27 +309,27 @@ export class ChunkLoader {
         geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
         geo.setIndex(indices);
         geo.computeVertexNormals();
-        const mat = new THREE.MeshStandardMaterial({ map: baseTex, roughness: 0.88, metalness: 0.05 });
+        const mat = new THREE.MeshStandardMaterial({ map: baseTex, roughness: 0.86, metalness: 0.06 });
         const mesh = new THREE.Mesh(geo, mat);
         mesh.receiveShadow = true;
         this.group.add(mesh);
 
-        // Taiwan roadside utility poles every ~45m
-        const poleCount = Math.floor(len / 48);
+        // Roadside utility poles every ~60m
+        const poleCount = Math.floor(len / 60);
         for (let k = 1; k <= poleCount; k++) {
           const t = k / (poleCount + 1);
-          const px = x1 + dx * t + rx * (w * 0.5 + 1.8);
-          const pz = z1 + dz * t + rz * (w * 0.5 + 1.8);
+          const px = x1 + dx * t + rx * (w * 0.5 + 2.0);
+          const pz = z1 + dz * t + rz * (w * 0.5 + 2.0);
           if (this.sampleSurface(px, pz) === 'road' || this.sampleSurface(px, pz) === 'water') continue;
           const py = this.getGroundHeight(px, pz);
           const pg = new THREE.Group();
           pg.position.set(px, py, pz);
           pg.rotation.y = Math.atan2(dx, dz);
           const pole = new THREE.Mesh(poleGeo, poleMat);
-          pole.position.y = 4.1;
+          pole.position.y = 4.3;
           pole.castShadow = true;
           const arm = new THREE.Mesh(armGeo, armMat);
-          arm.position.y = 7.4;
+          arm.position.y = 7.8;
           pg.add(pole, arm);
           this.group.add(pg);
         }
@@ -266,9 +337,128 @@ export class ChunkLoader {
     }
   }
 
-  /** 3D instanced grass tufts, rice paddy crops, coastal windbreak trees & shrubs. */
+  /** Taiwanese highway signs, intersection traffic lights, crosswalks & convex orange mirrors. */
+  _buildStreetFurniture(roads) {
+    const s = this.size / 500;
+    const postMat = new THREE.MeshStandardMaterial({ color: 0x9aa0a5, roughness: 0.4, metalness: 0.7 });
+    const blackMat = new THREE.MeshStandardMaterial({ color: 0x222528, roughness: 0.6 });
+    const orangeMat = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.4 });
+    const mirrorMat = new THREE.MeshStandardMaterial({ color: 0xdbeafe, roughness: 0.08, metalness: 0.95 });
+    const cwMat = new THREE.MeshStandardMaterial({ map: makeCrosswalkTexture(), transparent: true, roughness: 0.9 });
+
+    // Main village intersection at (-10*s, 10*s)
+    const ix = -10 * s, iz = 10 * s;
+    const iy = this.getGroundHeight(ix, iz) + 0.13;
+
+    // 4 Crosswalks
+    for (const [ox, oz, ry] of [[0, -10, 0], [0, 10, 0], [-10, 0, Math.PI / 2], [10, 0, Math.PI / 2]]) {
+      const cw = new THREE.Mesh(new THREE.PlaneGeometry(9.2, 3.6), cwMat);
+      cw.rotation.x = -Math.PI / 2;
+      cw.rotation.z = ry;
+      cw.position.set(ix + ox, iy, iz + oz);
+      this.group.add(cw);
+    }
+
+    // 2 Traffic Light Gantries (紅綠燈)
+    const redGlow = new THREE.MeshBasicMaterial({ color: 0xff3b3b });
+    const grnGlow = new THREE.MeshBasicMaterial({ color: 0x22ff66 });
+    for (const [ox, oz, ry, isGreen] of [[8.5, 8.5, 0, true], [-8.5, -8.5, Math.PI, false]]) {
+      const tg = new THREE.Group();
+      tg.position.set(ix + ox, this.getGroundHeight(ix + ox, iz + oz), iz + oz);
+      tg.rotation.y = ry;
+      const vPole = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 6.2, 8), postMat);
+      vPole.position.y = 3.1;
+      const hArm = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 5.2, 8), postMat);
+      hArm.rotation.z = Math.PI / 2;
+      hArm.position.set(-2.6, 5.8, 0);
+      const box = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.65, 0.45), blackMat);
+      box.position.set(-3.2, 5.65, 0.25);
+      const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 8), isGreen ? grnGlow : redGlow);
+      lamp.position.set(isGreen ? -2.6 : -3.8, 5.65, 0.48);
+      tg.add(vPole, hArm, box, lamp);
+      this.group.add(tg);
+    }
+
+    // Green Taiwan Highway Signs (台15線 觀音區 / 草漯 / 白沙岬燈塔)
+    const signs = [
+      { x: -10 * s + 9, z: 75 * s, ry: 0, l1: '台15線 觀音', l2: '▲ 草漯 / 濱海' },
+      { x: -10 * s - 9, z: -45 * s, ry: Math.PI, l1: '觀音工業區', l2: '◀ 白沙岬燈塔' },
+      { x: 95 * s, z: 16 * s, ry: -Math.PI / 2, l1: '觀音農田區', l2: '注意泥濘路面' },
+    ];
+    for (const sg of signs) {
+      const g = new THREE.Group();
+      g.position.set(sg.x, this.getGroundHeight(sg.x, sg.z), sg.z);
+      g.rotation.y = sg.ry;
+      for (const px of [-1.4, 1.4]) {
+        const p = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 4.6, 6), postMat);
+        p.position.set(px, 2.3, 0);
+        g.add(p);
+      }
+      const board = new THREE.Mesh(
+        new THREE.BoxGeometry(4.2, 2.1, 0.12),
+        new THREE.MeshStandardMaterial({ map: makeRoadSignTexture(sg.l1, sg.l2), roughness: 0.45 }),
+      );
+      board.position.y = 4.2;
+      board.castShadow = true;
+      g.add(board);
+      this.group.add(g);
+    }
+
+    // Convex road mirrors (路口反光鏡)
+    for (const [mx, mz] of [[ix - 8.5, iz + 8.5], [132 * s - 6, 8 * s]]) {
+      const mg = new THREE.Group();
+      mg.position.set(mx, this.getGroundHeight(mx, mz), mz);
+      const p = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.8, 6), orangeMat);
+      p.position.y = 1.4;
+      const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.52, 0.52, 0.1, 12), orangeMat);
+      rim.rotation.x = Math.PI / 2;
+      rim.position.y = 2.8;
+      const glass = new THREE.Mesh(new THREE.CircleGeometry(0.44, 12), mirrorMat);
+      glass.position.set(0, 2.8, 0.07);
+      mg.add(p, rim, glass);
+      this.group.add(mg);
+    }
+  }
+
+  /** Fluffy drifting 3D coastal clouds */
+  _buildClouds() {
+    const mat = new THREE.MeshLambertMaterial({ color: 0xffffff, transparent: true, opacity: 0.88 });
+    const geo = new THREE.DodecahedronGeometry(1, 1);
+    let seed = 777123;
+    const rand = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+    for (let i = 0; i < 24; i++) {
+      const cg = new THREE.Group();
+      const puffs = 3 + Math.floor(rand() * 3);
+      for (let k = 0; k < puffs; k++) {
+        const m = new THREE.Mesh(geo, mat);
+        const r = 14 + rand() * 16;
+        m.scale.set(r * 1.6, r * 0.55, r * 1.1);
+        m.position.set((k - puffs * 0.5) * 16, (rand() - 0.5) * 5, (rand() - 0.5) * 10);
+        cg.add(m);
+      }
+      cg.position.set((rand() - 0.5) * this.size * 1.8, 125 + rand() * 65, (rand() - 0.5) * this.size * 1.8);
+      this.group.add(cg);
+      this.clouds.push({ group: cg, speed: 2.5 + rand() * 3.5 });
+    }
+  }
+
+  /** Ambient rural Taiwanese blue trucks cruising on main roads */
+  _buildTraffic(roads) {
+    const valid = roads.filter((r) => r.pts && r.pts.length >= 2).slice(0, 4);
+    valid.forEach((rd, idx) => {
+      const mesh = createBlueTruck();
+      this.group.add(mesh);
+      this.traffic.push({
+        mesh,
+        pts: rd.pts,
+        t: (idx * 0.27) % 1,
+        dir: idx % 2 === 0 ? 1 : -1,
+        speed: 9 + (idx % 3) * 2.5,
+      });
+    });
+  }
+
   _buildVegetation(buildings, spawns) {
-    // Deterministic RNG
     let seed = 20261230;
     const rand = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
 
@@ -288,12 +478,11 @@ export class ChunkLoader {
       return false;
     };
 
-    // 1. 3D Crossed Grass & Rice Paddy Tufts (2,800 instances)
-    const blade1 = new THREE.PlaneGeometry(0.95, 0.72);
-    blade1.translate(0, 0.36, 0);
+    // 1. 4,500 3D Grass & Rice Paddy Tufts across 1000m x 1000m
+    const blade1 = new THREE.PlaneGeometry(1.15, 0.85);
+    blade1.translate(0, 0.42, 0);
     const blade2 = blade1.clone();
     blade2.rotateY(Math.PI / 2);
-    // Merge 2 crossed quads into one tuft geometry
     const tuftGeo = new THREE.BufferGeometry();
     const p1 = blade1.attributes.position.array, p2 = blade2.attributes.position.array;
     const mergedPos = new Float32Array(p1.length + p2.length);
@@ -303,7 +492,6 @@ export class ChunkLoader {
     tuftGeo.setIndex([0, 2, 1, 2, 3, 1, 4, 6, 5, 6, 7, 5]);
     tuftGeo.computeVertexNormals();
 
-    // Grass blade alpha texture
     const gc = document.createElement('canvas');
     gc.width = 64; gc.height = 64;
     const gctx = gc.getContext('2d');
@@ -311,8 +499,8 @@ export class ChunkLoader {
     for (let i = 0; i < 11; i++) {
       const bx = 6 + i * 5;
       const tipX = bx + (i - 5) * 1.4;
-      const h = 36 + (i % 3) * 10;
-      gctx.fillStyle = i % 2 === 0 ? '#5b8a36' : '#73a642';
+      const h = 38 + (i % 3) * 10;
+      gctx.fillStyle = i % 2 === 0 ? '#5c9134' : '#7cb342';
       gctx.beginPath();
       gctx.moveTo(bx - 2.4, 64);
       gctx.lineTo(tipX, 64 - h);
@@ -325,12 +513,8 @@ export class ChunkLoader {
     const uvs = new Float32Array([0, 1, 1, 1, 0, 0, 1, 0, 0, 1, 1, 1, 0, 0, 1, 0]);
     tuftGeo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
 
-    const grassMat = new THREE.MeshLambertMaterial({
-      map: gTex,
-      alphaTest: 0.35,
-      side: THREE.DoubleSide,
-    });
-    const maxGrass = 2800;
+    const grassMat = new THREE.MeshLambertMaterial({ map: gTex, alphaTest: 0.35, side: THREE.DoubleSide });
+    const maxGrass = 4500;
     const grassMesh = new THREE.InstancedMesh(tuftGeo, grassMat, maxGrass);
     const mat4 = new THREE.Matrix4();
     const pos = new THREE.Vector3();
@@ -340,24 +524,21 @@ export class ChunkLoader {
     const col = new THREE.Color();
 
     let count = 0;
-    for (let tries = 0; tries < 9000 && count < maxGrass; tries++) {
-      const x = (rand() - 0.5) * (this.size - 16);
-      const z = (rand() - 0.5) * (this.size - 16);
+    for (let tries = 0; tries < 14000 && count < maxGrass; tries++) {
+      const x = (rand() - 0.5) * (this.size - 20);
+      const z = (rand() - 0.5) * (this.size - 20);
       const surf = this.sampleSurface(x, z);
       if (surf === 'road' || surf === 'water') continue;
-      if (isBlocked(x, z, 2)) continue;
+      if (isBlocked(x, z, 2.5)) continue;
       const y = this.getGroundHeight(x, z);
-      const sc = surf === 'mud' ? (0.75 + rand() * 0.5) : (0.9 + rand() * 0.85);
+      const sc = surf === 'mud' ? (0.8 + rand() * 0.55) : (0.95 + rand() * 0.9);
       pos.set(x, y - 0.04, z);
       quat.setFromAxisAngle(up, rand() * Math.PI);
       scl.set(sc, sc * (0.85 + rand() * 0.45), sc);
       mat4.compose(pos, quat, scl);
       grassMesh.setMatrixAt(count, mat4);
-      if (surf === 'mud') {
-        col.setRGB(0.55 + rand() * 0.15, 0.78 + rand() * 0.16, 0.30 + rand() * 0.08);
-      } else {
-        col.setRGB(0.45 + rand() * 0.15, 0.62 + rand() * 0.14, 0.28 + rand() * 0.08);
-      }
+      if (surf === 'mud') col.setRGB(0.54 + rand() * 0.16, 0.8 + rand() * 0.16, 0.28 + rand() * 0.08);
+      else col.setRGB(0.42 + rand() * 0.15, 0.64 + rand() * 0.14, 0.26 + rand() * 0.08);
       grassMesh.setColorAt(count, col);
       count++;
     }
@@ -365,30 +546,28 @@ export class ChunkLoader {
     grassMesh.instanceMatrix.needsUpdate = true;
     if (grassMesh.instanceColor) grassMesh.instanceColor.needsUpdate = true;
     this.group.add(grassMesh);
-    this.grassMesh = grassMesh;
 
-    // 2. Coastal Windbreak Trees & Shrubs (160 trees)
-    const maxTrees = 160;
-    const trunkGeo = new THREE.CylinderGeometry(0.22, 0.34, 3.4, 6);
-    trunkGeo.translate(0, 1.7, 0);
-    const crownGeo = new THREE.ConeGeometry(2.3, 6.2, 7);
-    crownGeo.translate(0, 5.6, 0);
+    // 2. 280 Coastal Windbreak Trees
+    const maxTrees = 280;
+    const trunkGeo = new THREE.CylinderGeometry(0.24, 0.38, 3.8, 6);
+    trunkGeo.translate(0, 1.9, 0);
+    const crownGeo = new THREE.ConeGeometry(2.6, 7.2, 7);
+    crownGeo.translate(0, 6.4, 0);
     const trunkMesh = new THREE.InstancedMesh(trunkGeo, new THREE.MeshStandardMaterial({ color: 0x523f2c, roughness: 0.92 }), maxTrees);
-    const crownMesh = new THREE.InstancedMesh(crownGeo, new THREE.MeshStandardMaterial({ color: 0x2f5327, roughness: 0.88 }), maxTrees);
+    const crownMesh = new THREE.InstancedMesh(crownGeo, new THREE.MeshStandardMaterial({ color: 0x2c5628, roughness: 0.86 }), maxTrees);
     trunkMesh.castShadow = true;
     crownMesh.castShadow = true;
 
     let tCount = 0;
-    for (let tries = 0; tries < 3000 && tCount < maxTrees; tries++) {
-      const x = (rand() - 0.5) * (this.size - 24);
-      const z = (rand() - 0.5) * (this.size - 24);
+    for (let tries = 0; tries < 5000 && tCount < maxTrees; tries++) {
+      const x = (rand() - 0.5) * (this.size - 28);
+      const z = (rand() - 0.5) * (this.size - 28);
       const surf = this.sampleSurface(x, z);
-      // Place trees on embankments/grass or outer field borders (not in middle of roads/paddies)
-      if (surf !== 'grass' && Math.abs(x) < 185 && Math.abs(z) < 185) continue;
+      if (surf !== 'grass' && Math.abs(x) < this.size * 0.36 && Math.abs(z) < this.size * 0.36) continue;
       if (surf === 'road' || surf === 'water') continue;
-      if (isBlocked(x, z, 6)) continue;
+      if (isBlocked(x, z, 7)) continue;
       const y = this.getGroundHeight(x, z);
-      const sc = 0.75 + rand() * 0.7;
+      const sc = 0.8 + rand() * 0.85;
       pos.set(x, y - 0.1, z);
       quat.setFromAxisAngle(up, rand() * Math.PI * 2);
       scl.set(sc, sc * (0.85 + rand() * 0.35), sc);
@@ -404,33 +583,28 @@ export class ChunkLoader {
     this.group.add(trunkMesh, crownMesh);
   }
 
-  /** Pre-renders a crisp tactical minimap background combining aerial ortho + clear roads + buildings + bridges. */
-  _buildMinimapBase(orthoImg, buildings, bridges) {
+  _buildMinimapBase(orthoImg, roads, buildings, bridges) {
+    const S = 512;
     const c = document.createElement('canvas');
-    c.width = 256;
-    c.height = 256;
+    c.width = S;
+    c.height = S;
     const ctx = c.getContext('2d');
     ctx.fillStyle = '#0c1410';
-    ctx.fillRect(0, 0, 256, 256);
+    ctx.fillRect(0, 0, S, S);
 
-    // Subtle aerial ortho map base
-    ctx.globalAlpha = 0.62;
-    ctx.drawImage(orthoImg, 0, 0, 256, 256);
+    ctx.globalAlpha = 0.65;
+    ctx.drawImage(orthoImg, 0, 0, S, S);
     ctx.globalAlpha = 1;
+    ctx.fillStyle = 'rgba(8, 16, 12, 0.36)';
+    ctx.fillRect(0, 0, S, S);
 
-    // Dark tactical tint so icons pop
-    ctx.fillStyle = 'rgba(8, 16, 12, 0.38)';
-    ctx.fillRect(0, 0, 256, 256);
+    const toPx = (x, z) => [((x + this.size * 0.5) / this.size) * S, ((z + this.size * 0.5) / this.size) * S];
 
-    const toPx = (x, z) => [((x + this.size * 0.5) / this.size) * 256, ((z + this.size * 0.5) / this.size) * 256];
-
-    // Highlight roads clearly
-    const roads = this.meta?.roads || DEFAULT_ROADS;
-    ctx.strokeStyle = 'rgba(215, 222, 228, 0.78)';
+    ctx.strokeStyle = 'rgba(225, 232, 238, 0.82)';
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     for (const rd of roads) {
-      ctx.lineWidth = Math.max(2.5, (rd.width / this.size) * 256);
+      ctx.lineWidth = Math.max(4, (rd.width / this.size) * S);
       ctx.beginPath();
       rd.pts.forEach(([x, z], idx) => {
         const [px, py] = toPx(x, z);
@@ -439,19 +613,17 @@ export class ChunkLoader {
       ctx.stroke();
     }
 
-    // Bridges in bright amber
     ctx.strokeStyle = '#ffd447';
-    ctx.lineWidth = 4;
+    ctx.lineWidth = 6;
     for (const b of bridges) {
       const [x1, y1] = toPx(b.start[0], b.start[1]);
       const [x2, y2] = toPx(b.end[0], b.end[1]);
       ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
     }
 
-    // Buildings
     for (const b of buildings) {
       if (!b.pts || b.pts.length < 3) continue;
-      ctx.fillStyle = b.destructible ? 'rgba(205, 130, 82, 0.85)' : 'rgba(175, 185, 195, 0.9)';
+      ctx.fillStyle = b.destructible ? 'rgba(215, 136, 82, 0.88)' : 'rgba(190, 200, 210, 0.92)';
       ctx.beginPath();
       b.pts.forEach(([x, z], idx) => {
         const [px, py] = toPx(x, z);
@@ -459,17 +631,6 @@ export class ChunkLoader {
       });
       ctx.closePath();
       ctx.fill();
-    }
-
-    // 100m tactical grid lines
-    ctx.strokeStyle = 'rgba(110, 220, 140, 0.16)';
-    ctx.lineWidth = 1;
-    for (let g = 1; g < 5; g++) {
-      const p = (g / 5) * 256;
-      ctx.beginPath();
-      ctx.moveTo(p, 0); ctx.lineTo(p, 256);
-      ctx.moveTo(0, p); ctx.lineTo(256, p);
-      ctx.stroke();
     }
 
     this.minimapBaseCanvas = c;
@@ -491,8 +652,7 @@ export class ChunkLoader {
       const deckY = item.deck_height ?? (item.type === 'culvert' ? 0.15 : 0.45);
       const w = item.width || 8.5;
 
-      const bRec = { cx, cz, ux, uz, halfLen: len * 0.5, halfW: w * 0.5, deckY, type: item.type };
-      this.bridges.push(bRec);
+      this.bridges.push({ cx, cz, ux, uz, halfLen: len * 0.5, halfW: w * 0.5, deckY, type: item.type });
 
       const g = new THREE.Group();
       g.position.set(cx, 0, cz);
@@ -549,24 +709,24 @@ export class ChunkLoader {
   }
 
   _buildWindTurbines(list) {
-    const towerMat = new THREE.MeshStandardMaterial({ color: 0xecf0f3, roughness: 0.5, metalness: 0.1 });
+    const towerMat = new THREE.MeshStandardMaterial({ color: 0xf0f4f7, roughness: 0.45, metalness: 0.1 });
     const hubMat = new THREE.MeshStandardMaterial({ color: 0xd0d6db, roughness: 0.5 });
     for (const wt of list) {
       const g = new THREE.Group();
       const y = this._sampleHeightRaw(wt.x, wt.z);
       g.position.set(wt.x, y, wt.z);
-      const tower = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 2.3, 58, 10), towerMat);
-      tower.position.y = 29;
+      const tower = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 2.5, 64, 10), towerMat);
+      tower.position.y = 32;
       g.add(tower);
-      const nacelle = new THREE.Mesh(new THREE.BoxGeometry(2.6, 2.6, 6.2), hubMat);
-      nacelle.position.set(0, 58.5, 0.8);
+      const nacelle = new THREE.Mesh(new THREE.BoxGeometry(2.8, 2.8, 6.5), hubMat);
+      nacelle.position.set(0, 64.5, 0.8);
       g.add(nacelle);
 
       const rotor = new THREE.Group();
-      rotor.position.set(0, 58.5, 4.2);
+      rotor.position.set(0, 64.5, 4.4);
       for (let i = 0; i < 3; i++) {
-        const blade = new THREE.Mesh(new THREE.BoxGeometry(1.1, 22, 0.35), towerMat);
-        blade.position.y = 11;
+        const blade = new THREE.Mesh(new THREE.BoxGeometry(1.2, 24, 0.38), towerMat);
+        blade.position.y = 12;
         const pivot = new THREE.Group();
         pivot.rotation.z = (i * Math.PI * 2) / 3;
         pivot.add(blade);
@@ -596,7 +756,33 @@ export class ChunkLoader {
   }
 
   update(dt) {
-    this.windTime += dt;
     for (const rotor of this.turbines) rotor.rotation.z -= dt * 1.15;
+
+    // Drift clouds across sky
+    const bound = this.size * 0.95;
+    for (const c of this.clouds) {
+      c.group.position.x += c.speed * dt;
+      if (c.group.position.x > bound) c.group.position.x = -bound;
+    }
+
+    // Move ambient blue trucks along road segments
+    for (const tr of this.traffic) {
+      const p0 = tr.pts[0];
+      const p1 = tr.pts[tr.pts.length - 1];
+      const totalLen = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) || 1;
+      tr.t += (tr.dir * tr.speed * dt) / totalLen;
+      if (tr.t > 0.96) { tr.t = 0.96; tr.dir = -1; }
+      if (tr.t < 0.04) { tr.t = 0.04; tr.dir = 1; }
+      const x = p0[0] + (p1[0] - p0[0]) * tr.t;
+      const z = p0[1] + (p1[1] - p0[1]) * tr.t;
+      const dx = (p1[0] - p0[0]) * tr.dir;
+      const dz = (p1[1] - p0[1]) * tr.dir;
+      const l = Math.hypot(dx, dz) || 1;
+      // Stay in right lane
+      const rx = -dz / l, rz = dx / l;
+      const lx = x + rx * 2.4, lz = z + rz * 2.4;
+      tr.mesh.position.set(lx, this.getGroundHeight(lx, lz) + 0.09, lz);
+      tr.mesh.rotation.y = Math.atan2(dx, dz);
+    }
   }
 }
