@@ -154,8 +154,6 @@ function buildFromGltf(tintHex = null) {
     }
   }
 
-  const animateTracks = attachAnimatedTracks(root);
-
   return {
     root,
     hull,
@@ -163,7 +161,6 @@ function buildFromGltf(tintHex = null) {
     barrelPivot,
     barrel: barrelInner,
     muzzlePoint,
-    animateTracks,
   };
 }
 

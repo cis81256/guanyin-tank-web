@@ -876,19 +876,35 @@ export class ChunkLoader {
   _buildWindTurbines(list) {
     const towerMat = new THREE.MeshStandardMaterial({ color: 0xf0f4f7, roughness: 0.45, metalness: 0.1 });
     const hubMat = new THREE.MeshStandardMaterial({ color: 0xd0d6db, roughness: 0.5 });
+    const coastOffset = this.meta?.coastOffset ?? -this.size * 0.28;
     for (const wt of list) {
+      let wx = wt.x, wz = wt.z;
+      // Ensure wind turbines NEVER spawn on asphalt roads or inland villages — place strictly on offshore sea / open beach
+      const surf = this.sampleSurface(wx, wz);
+      const dCoast = (wx + wz) * Math.SQRT1_2 - coastOffset;
+      if (surf === 'road' || dCoast > 85) {
+        const shift = (dCoast + 45) * Math.SQRT1_2; // push cleanly offshore into shallow Taiwan Strait
+        wx -= shift;
+        wz -= shift;
+      }
+      if (Math.abs(wx) > this.size * 0.48 || Math.abs(wz) > this.size * 0.48) continue;
+
       const g = new THREE.Group();
-      const y = this._sampleHeightRaw(wt.x, wt.z);
-      g.position.set(wt.x, y, wt.z);
-      const tower = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 2.5, 64, 10), towerMat);
-      tower.position.y = 32;
+      const y = Math.max(0.0, this._sampleHeightRaw(wx, wz));
+      g.position.set(wx, y, wz);
+      // Offshore concrete monopile foundation
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(2.8, 3.2, 5.0, 10), new THREE.MeshStandardMaterial({ color: 0xd9a826, roughness: 0.6 }));
+      base.position.y = 2.0;
+      g.add(base);
+      const tower = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 2.4, 64, 10), towerMat);
+      tower.position.y = 34;
       g.add(tower);
       const nacelle = new THREE.Mesh(new THREE.BoxGeometry(2.8, 2.8, 6.5), hubMat);
-      nacelle.position.set(0, 64.5, 0.8);
+      nacelle.position.set(0, 66.5, 0.8);
       g.add(nacelle);
 
       const rotor = new THREE.Group();
-      rotor.position.set(0, 64.5, 4.4);
+      rotor.position.set(0, 66.5, 4.4);
       for (let i = 0; i < 3; i++) {
         const blade = new THREE.Mesh(new THREE.BoxGeometry(1.2, 24, 0.38), towerMat);
         blade.position.y = 12;

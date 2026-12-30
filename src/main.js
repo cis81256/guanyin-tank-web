@@ -185,24 +185,33 @@ async function boot() {
   const gkeyInput = document.getElementById('inp-gkey');
   if (gkeyInput && savedKey) gkeyInput.value = savedKey;
 
-  const setGoogle3DMode = (enable, keyOverride = null) => {
+  const setMapEngine = (engineMode, keyOverride = null) => {
     const btn = document.getElementById('btn-google-3d');
-    if (enable) {
-      const k = (keyOverride ?? gkeyInput?.value ?? localStorage.getItem('guanyin_google_tiles_key') ?? '').trim();
-      if (!k) return false;
-      localStorage.setItem('guanyin_google_tiles_key', k);
-      const ok = googleTiles.enable(k, meta.center.lat, meta.center.lon);
+    if (engineMode === 'nlsc') {
+      const ok = googleTiles.enableNlscGov(meta.center.lat, meta.center.lon);
       if (ok) {
         chunk.group.visible = false;
         destruction.group.visible = false;
-        if (btn) btn.textContent = '🌍 Google 3D';
+        if (btn) btn.textContent = '🇹🇼 政府3D (免費)';
         return true;
+      }
+    } else if (engineMode === 'google') {
+      const k = (keyOverride ?? gkeyInput?.value ?? localStorage.getItem('guanyin_google_tiles_key') ?? '').trim();
+      if (k) {
+        localStorage.setItem('guanyin_google_tiles_key', k);
+        const ok = googleTiles.enable(k, meta.center.lat, meta.center.lon);
+        if (ok) {
+          chunk.group.visible = false;
+          destruction.group.visible = false;
+          if (btn) btn.textContent = '🌍 Google 3D';
+          return true;
+        }
       }
     }
     googleTiles.disable();
     chunk.group.visible = true;
     destruction.group.visible = true;
-    if (btn) btn.textContent = '🗺 OSM實景';
+    if (btn) btn.textContent = '🗺 觀音OSM / 切政府3D';
     return false;
   };
 
@@ -219,24 +228,23 @@ async function boot() {
     else if (netType === 'peer_join') mp.joinPeer(room);
     else { mp.disconnect(); hud.setNetStatus('單人本機模式'); }
 
-    if (gkey) setGoogle3DMode(true, gkey);
+    if (gkey) setMapEngine('google', gkey);
 
     document.getElementById('lobby-overlay').classList.add('hidden');
     audio.init();
     startMatch();
   });
 
-  // HUD controls
+  // HUD controls: cycle OSM -> Free Taiwan Gov NLSC 3D Tiles -> (optional Google 3D) -> OSM
   document.getElementById('btn-google-3d')?.addEventListener('click', () => {
-    if (googleTiles.active) {
-      setGoogle3DMode(false);
-    } else {
+    if (googleTiles.mode === 'none') {
+      setMapEngine('nlsc');
+    } else if (googleTiles.mode === 'nlsc') {
       const existing = (gkeyInput?.value || localStorage.getItem('guanyin_google_tiles_key') || '').trim();
-      const k = existing || window.prompt('請貼上 Google Map Tiles API Key（留空取消）：') || '';
-      if (k.trim()) {
-        if (gkeyInput) gkeyInput.value = k.trim();
-        setGoogle3DMode(true, k.trim());
-      }
+      if (existing) setMapEngine('google', existing);
+      else setMapEngine('osm');
+    } else {
+      setMapEngine('osm');
     }
   });
   document.getElementById('btn-sky-time')?.addEventListener('click', () => applySkyMode(skyModeIdx + 1));
