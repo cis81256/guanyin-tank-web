@@ -1,8 +1,10 @@
 import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import './style.css';
 import { ChunkLoader } from './world/ChunkLoader.js';
 import { DestructionSystem } from './world/DestructionSystem.js';
 import { TankController } from './tank/TankController.js';
+import { preloadTankModel } from './tank/TankModel.js';
 import { TankAudio } from './audio/TankAudio.js';
 import { CombatSystem } from './combat/CombatSystem.js';
 import { Multiplayer } from './net/Multiplayer.js';
@@ -16,17 +18,34 @@ const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.08;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 viewport.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xb8cad8);
 scene.fog = new THREE.FogExp2(0xb8cad8, 0.0022);
 
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+
 const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.3, 1200);
-scene.add(new THREE.HemisphereLight(0xeef5ff, 0x4c5838, 1.15));
-const sun = new THREE.DirectionalLight(0xfff4df, 1.8);
-sun.position.set(-140, 220, 110);
+scene.add(new THREE.HemisphereLight(0xeef5ff, 0x4c5838, 0.95));
+const sun = new THREE.DirectionalLight(0xfff4df, 2.1);
+sun.position.set(-70, 110, 55);
+sun.castShadow = true;
+sun.shadow.mapSize.set(1024, 1024);
+sun.shadow.camera.near = 10;
+sun.shadow.camera.far = 320;
+sun.shadow.camera.left = -85;
+sun.shadow.camera.right = 85;
+sun.shadow.camera.top = 85;
+sun.shadow.camera.bottom = -85;
+sun.shadow.bias = -0.0008;
 scene.add(sun);
+scene.add(sun.target);
 
 const audio = new TankAudio();
 const chunk = new ChunkLoader(scene);
@@ -113,7 +132,10 @@ function handleNetMessage(msg) {
 }
 
 async function boot() {
-  const { meta, buildings } = await chunk.load('./chunks/chunk_0_0');
+  const [{ meta, buildings }] = await Promise.all([
+    chunk.load('./chunks/chunk_0_0'),
+    preloadTankModel('./models/cm11.glb'),
+  ]);
   destruction.loadBuildings(buildings);
   tank = new TankController(scene, chunk, destruction, audio, { spawn: meta.playerSpawn });
   combat.spawnTargets(meta.enemySpawns || []);
@@ -357,6 +379,9 @@ function animate(now = performance.now()) {
   destruction.update(dt);
 
   if (tank && running) {
+    sun.position.set(tank.pos.x - 65, tank.pos.y + 105, tank.pos.z + 55);
+    sun.target.position.copy(tank.pos);
+    sun.target.updateMatrixWorld();
     timeLeft = Math.max(0, timeLeft - dt);
     const canDrive = (mode === 'pvp') || (role === 'driver') || !mp.connected;
     tank.update(dt, input, canDrive);
