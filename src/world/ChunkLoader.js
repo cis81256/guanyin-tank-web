@@ -136,6 +136,7 @@ export class ChunkLoader {
     this.minimapBaseCanvas = null;
     this.bridges = [];
     this.guardrails = [];
+    this.knockables = [];
     this.turbines = [];
     this.clouds = [];
     this.traffic = [];
@@ -149,14 +150,15 @@ export class ChunkLoader {
   }
 
   async load(chunkPath = './chunks/chunk_0_0') {
+    const v = '?v=20261231b';
     const [meta, buildings, bridges, props, hImg, mImg, orthoImg] = await Promise.all([
-      fetch(`${chunkPath}/chunk_meta.json`).then((r) => r.json()),
-      fetch(`${chunkPath}/buildings.json`).then((r) => r.json()),
-      fetch(`${chunkPath}/bridges.json`).then((r) => r.json()),
-      fetch(`${chunkPath}/props_manifest.json`).then((r) => r.json()).catch(() => ({ proceduralProps: [] })),
-      loadImage(`${chunkPath}/terrain_height.png`),
-      loadImage(`${chunkPath}/surface_mask.png`),
-      loadImage(`${chunkPath}/ortho_texture.jpg`),
+      fetch(`${chunkPath}/chunk_meta.json${v}`).then((r) => r.json()),
+      fetch(`${chunkPath}/buildings.json${v}`).then((r) => r.json()),
+      fetch(`${chunkPath}/bridges.json${v}`).then((r) => r.json()),
+      fetch(`${chunkPath}/props_manifest.json${v}`).then((r) => r.json()).catch(() => ({ proceduralProps: [] })),
+      loadImage(`${chunkPath}/terrain_height.png${v}`),
+      loadImage(`${chunkPath}/surface_mask.png${v}`),
+      loadImage(`${chunkPath}/ortho_texture.jpg${v}`),
     ]);
 
     this.meta = meta;
@@ -267,19 +269,26 @@ export class ChunkLoader {
     oceanTex.colorSpace = THREE.SRGBColorSpace;
     this.oceanTex = oceanTex;
 
+    // Position sea plane strictly on the NW ocean side (d <= 0) so it NEVER floods inland farmland!
+    const oceanDepth = this.size * 0.9;
     const seaMesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(this.size * 1.6, this.size * 1.6),
+      new THREE.PlaneGeometry(this.size * 1.8, oceanDepth),
       new THREE.MeshStandardMaterial({
         map: oceanTex,
         color: 0x267494,
         roughness: 0.16,
         metalness: 0.45,
         transparent: true,
-        opacity: 0.86,
+        opacity: 0.88,
       }),
     );
+    seaMesh.rotation.order = 'YXZ';
     seaMesh.rotation.x = -Math.PI / 2;
-    seaMesh.position.set(-this.size * 0.35, 0.05, -this.size * 0.35);
+    seaMesh.rotation.z = -Math.PI / 4; // parallel to NW coastline
+    // Center of sea plane sits oceanDepth/2 strictly seaward of coastOffset (so its inland edge stops at d = +6m!)
+    const seaCenterD = coastOffset - oceanDepth * 0.5 + 6;
+    const seaC = seaCenterD / Math.SQRT2;
+    seaMesh.position.set(seaC, 0.04, seaC);
     this.group.add(seaMesh);
 
     const fc = document.createElement('canvas');
@@ -475,6 +484,7 @@ export class ChunkLoader {
           arm.position.y = 7.8;
           pg.add(pole, arm);
           this.group.add(pg);
+          this.knockables.push({ group: pg, x: px, z: pz, radius: 2.2, knocked: false, fallAngle: 0, fallAxisX: 1, fallAxisZ: 0 });
         }
       }
     }
@@ -691,16 +701,14 @@ export class ChunkLoader {
     if (grassMesh.instanceColor) grassMesh.instanceColor.needsUpdate = true;
     this.group.add(grassMesh);
 
-    // 2. 280 Coastal Windbreak Trees
-    const maxTrees = 280;
+    // 2. 220 Coastal Windbreak Trees (individual knockable groups so tanks topple trees instead of clipping through!)
+    const maxTrees = 220;
     const trunkGeo = new THREE.CylinderGeometry(0.24, 0.38, 3.8, 6);
     trunkGeo.translate(0, 1.9, 0);
-    const crownGeo = new THREE.ConeGeometry(2.6, 7.2, 7);
-    crownGeo.translate(0, 6.4, 0);
-    const trunkMesh = new THREE.InstancedMesh(trunkGeo, new THREE.MeshStandardMaterial({ color: 0x523f2c, roughness: 0.92 }), maxTrees);
-    const crownMesh = new THREE.InstancedMesh(crownGeo, new THREE.MeshStandardMaterial({ color: 0x2c5628, roughness: 0.86 }), maxTrees);
-    trunkMesh.castShadow = true;
-    crownMesh.castShadow = true;
+    const crownGeo = new THREE.ConeGeometry(2.4, 6.8, 7);
+    crownGeo.translate(0, 6.1, 0);
+    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x523f2c, roughness: 0.92 });
+    const crownMat = new THREE.MeshStandardMaterial({ color: 0x2c5628, roughness: 0.86 });
 
     let tCount = 0;
     for (let tries = 0; tries < 5000 && tCount < maxTrees; tries++) {
@@ -711,20 +719,20 @@ export class ChunkLoader {
       if (surf === 'road' || surf === 'water' || surf === 'sand') continue;
       if (isBlocked(x, z, 7)) continue;
       const y = this.getGroundHeight(x, z);
-      const sc = 0.8 + rand() * 0.85;
-      pos.set(x, y - 0.1, z);
-      quat.setFromAxisAngle(up, rand() * Math.PI * 2);
-      scl.set(sc, sc * (0.85 + rand() * 0.35), sc);
-      mat4.compose(pos, quat, scl);
-      trunkMesh.setMatrixAt(tCount, mat4);
-      crownMesh.setMatrixAt(tCount, mat4);
+      const sc = 0.8 + rand() * 0.75;
+      const tg = new THREE.Group();
+      tg.position.set(x, y - 0.1, z);
+      tg.rotation.y = rand() * Math.PI * 2;
+      tg.scale.set(sc, sc * (0.85 + rand() * 0.35), sc);
+      const tr = new THREE.Mesh(trunkGeo, trunkMat);
+      tr.castShadow = true;
+      const cr = new THREE.Mesh(crownGeo, crownMat);
+      cr.castShadow = true;
+      tg.add(tr, cr);
+      this.group.add(tg);
+      this.knockables.push({ group: tg, x, z, radius: 2.5, knocked: false, fallAngle: 0, fallAxisX: 1, fallAxisZ: 0 });
       tCount++;
     }
-    trunkMesh.count = tCount;
-    crownMesh.count = tCount;
-    trunkMesh.instanceMatrix.needsUpdate = true;
-    crownMesh.instanceMatrix.needsUpdate = true;
-    this.group.add(trunkMesh, crownMesh);
   }
 
   _buildMinimapBase(orthoImg, roads, buildings, bridges) {
@@ -899,9 +907,34 @@ export class ChunkLoader {
     }
   }
 
+  checkKnockables(tankPos, fwdX, fwdZ) {
+    let hit = false;
+    for (const k of this.knockables) {
+      if (k.knocked) continue;
+      const dx = k.x - tankPos.x;
+      const dz = k.z - tankPos.z;
+      if (dx * dx + dz * dz < (k.radius + 1.8) * (k.radius + 1.8)) {
+        k.knocked = true;
+        // Fall away in tank's forward direction
+        k.fallDirX = fwdX || dx;
+        k.fallDirZ = fwdZ || dz;
+        hit = true;
+      }
+    }
+    return hit;
+  }
+
   update(dt) {
     this.oceanTime += dt;
     for (const rotor of this.turbines) rotor.rotation.z -= dt * 1.15;
+    // Animate toppling poles & trees
+    for (const k of this.knockables) {
+      if (!k.knocked || k.fallAngle >= Math.PI * 0.48) continue;
+      k.fallAngle = Math.min(Math.PI * 0.48, k.fallAngle + dt * 2.8);
+      k.group.rotation.order = 'YXZ';
+      k.group.rotation.y = Math.atan2(k.fallDirX, k.fallDirZ);
+      k.group.rotation.x = k.fallAngle;
+    }
     if (this.lighthouseBeam) this.lighthouseBeam.rotation.y += dt * 0.55;
     if (this.oceanTex) {
       this.oceanTex.offset.y -= dt * 0.14;

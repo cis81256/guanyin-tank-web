@@ -146,8 +146,13 @@ export class TankController {
       this.shake = Math.max(this.shake, 0.3);
     }
 
-    // Bridge guardrails
+    // Bridge guardrails & knockable utility poles / trees (prevents clipping through tank!)
     if (this.chunk.checkGuardrailKnock(this.pos, speedKmh)) {
+      this.audio?.playRcImpact();
+    }
+    if (this.chunk.checkKnockables && this.chunk.checkKnockables(this.pos, fx, fz)) {
+      this.speed *= 0.88;
+      this.shake = Math.max(this.shake, 0.22);
       this.audio?.playRcImpact();
     }
 

@@ -22,51 +22,31 @@ export async function preloadTankModel(url = './models/cm11.glb') {
 }
 
 /**
- * Adds 3D animated track cleats (stadium loop) + rotating road wheel hub caps
- * on both sides of the hull so differential track motion is clearly visible.
+ * Adds flush animated 3D track tread cleats tightly fitted to the CM-11 GLB track envelope
+ * (no detached floating side wheel hubs).
  */
 function attachAnimatedTracks(root) {
-  const cleatGeo = new THREE.BoxGeometry(0.76, 0.09, 0.24);
-  const cleatMat = new THREE.MeshStandardMaterial({ color: 0x1c1e1c, roughness: 0.85, metalness: 0.45 });
-  const hubGeo = new THREE.CylinderGeometry(0.28, 0.28, 0.08, 8);
-  hubGeo.rotateZ(Math.PI / 2);
-  const hubMat = new THREE.MeshStandardMaterial({ color: 0x383d36, roughness: 0.65, metalness: 0.5 });
-  const lugGeo = new THREE.BoxGeometry(0.11, 0.44, 0.08);
-  const lugMat = new THREE.MeshStandardMaterial({ color: 0x62685e, roughness: 0.6, metalness: 0.6 });
+  const cleatGeo = new THREE.BoxGeometry(0.58, 0.055, 0.20);
+  const cleatMat = new THREE.MeshStandardMaterial({ color: 0x1a1c1a, roughness: 0.9, metalness: 0.4 });
 
-  const zMin = -3.12;
-  const zMax = 3.02;
-  const straightLen = zMax - zMin; // 6.14m
-  const radius = 0.54;
+  const zMin = -2.95;
+  const zMax = 2.88;
+  const straightLen = zMax - zMin;
+  const radius = 0.42;
   const arcLen = Math.PI * radius;
   const perimeter = straightLen * 2 + arcLen * 2;
-  const yCenter = 0.66;
-  const numCleats = 24;
+  const yCenter = 0.48;
+  const numCleats = 26;
 
   const sides = [-1, 1].map((side) => {
-    const xPos = side * 1.50;
+    const xPos = side * 1.48;
     const cleats = [];
     for (let i = 0; i < numCleats; i++) {
       const m = new THREE.Mesh(cleatGeo, cleatMat);
-      m.castShadow = true;
       root.add(m);
       cleats.push(m);
     }
-
-    // 6 rotating road wheel hubs + spoke bars along outer side of track
-    const wheels = [];
-    for (let i = 0; i < 6; i++) {
-      const wg = new THREE.Group();
-      wg.position.set(side * 1.92, 0.44, -2.25 + i * 0.90);
-      wg.add(new THREE.Mesh(hubGeo, hubMat));
-      const lug1 = new THREE.Mesh(lugGeo, lugMat);
-      const lug2 = new THREE.Mesh(lugGeo, lugMat);
-      lug2.rotation.x = Math.PI / 2;
-      wg.add(lug1, lug2);
-      root.add(wg);
-      wheels.push(wg);
-    }
-    return { side, xPos, cleats, wheels, phase: 0 };
+    return { side, xPos, cleats, phase: 0 };
   });
 
   function placeLoop(sideObj) {
@@ -76,21 +56,17 @@ function attachAnimatedTracks(root) {
       if (s < 0) s += perimeter;
       const m = cleats[i];
       if (s < straightLen) {
-        // Bottom run (zMin -> zMax, touching ground)
         m.position.set(xPos, yCenter - radius, zMin + s);
         m.rotation.set(0, 0, 0);
       } else if (s < straightLen + arcLen) {
-        // Rear drive sprocket arc
         const a = ((s - straightLen) / arcLen) * Math.PI;
         m.position.set(xPos, yCenter - Math.cos(a) * radius, zMax + Math.sin(a) * radius);
         m.rotation.set(-a, 0, 0);
       } else if (s < straightLen * 2 + arcLen) {
-        // Top return run (zMax -> zMin)
         const d = s - straightLen - arcLen;
         m.position.set(xPos, yCenter + radius, zMax - d);
         m.rotation.set(0, 0, 0);
       } else {
-        // Front idler arc
         const a = ((s - straightLen * 2 - arcLen) / arcLen) * Math.PI;
         m.position.set(xPos, yCenter + Math.cos(a) * radius, zMin - Math.sin(a) * radius);
         m.rotation.set(a, 0, 0);
@@ -108,8 +84,6 @@ function attachAnimatedTracks(root) {
       if (Math.abs(spd) < 0.01) continue;
       s.phase += spd * dt;
       placeLoop(s);
-      const dTheta = (spd * dt) / 0.36;
-      for (const w of s.wheels) w.rotation.x -= dTheta;
     }
   };
 }
