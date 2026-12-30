@@ -1,0 +1,100 @@
+{
+  "chunkId": "chunk_0_0",
+  "center": {
+    "lat": 25.0355,
+    "lon": 121.088
+  },
+  "sizeMeters": 500.0,
+  "heightRange": {
+    "min": -4.0,
+    "max": 4.0
+  },
+  "bounds": {
+    "north": 25.037746,
+    "south": 25.033254,
+    "west": 121.085521,
+    "east": 121.090479
+  },
+  "playerSpawn": {
+    "x": -12.0,
+    "z": 120.0,
+    "yaw": 0.0
+  },
+  "pvpSpawns": [
+    {
+      "x": -12.0,
+      "z": 140.0,
+      "yaw": 0.0
+    },
+    {
+      "x": 96.0,
+      "z": -140.0,
+      "yaw": 3.141592653589793
+    }
+  ],
+  "windTurbines": [
+    {
+      "x": -215.0,
+      "z": -195.0
+    },
+    {
+      "x": -145.0,
+      "z": -218.0
+    },
+    {
+      "x": 205.0,
+      "z": -190.0
+    }
+  ],
+  "enemySpawns": [
+    {
+      "id": "T-1",
+      "x": -14.0,
+      "z": -55.0,
+      "type": "target_tank",
+      "patrol": false
+    },
+    {
+      "id": "T-2",
+      "x": 62.0,
+      "z": -120.0,
+      "type": "target_tank",
+      "patrol": true
+    },
+    {
+      "id": "T-3",
+      "x": -115.0,
+      "z": -125.0,
+      "type": "target_tank",
+      "patrol": true
+    },
+    {
+      "id": "T-4",
+      "x": 148.0,
+      "z": -65.0,
+      "type": "bunker_target",
+      "patrol": false
+    },
+    {
+      "id": "T-5",
+      "x": -150.0,
+      "z": 35.0,
+      "type": "target_tank",
+      "patrol": false
+    },
+    {
+      "id": "T-6",
+      "x": 135.0,
+      "z": 95.0,
+      "type": "target_tank",
+      "patrol": true
+    },
+    {
+      "id": "T-7",
+      "x": 25.0,
+      "z": -185.0,
+      "type": "bunker_target",
+      "patrol": false
+    }
+  ]
+}

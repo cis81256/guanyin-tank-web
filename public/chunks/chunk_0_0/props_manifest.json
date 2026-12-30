@@ -1,0 +1,50 @@
+{
+  "source": "nvidia/simready-assets",
+  "license": "CC-BY-4.0",
+  "mode": "procedural_fallback",
+  "downloaded": [],
+  "proceduralProps": [
+    {
+      "id": "barrier_1",
+      "kind": "concrete_barrier",
+      "x": -18,
+      "z": 45,
+      "rotY": 0.1
+    },
+    {
+      "id": "barrier_2",
+      "kind": "concrete_barrier",
+      "x": 18,
+      "z": -32,
+      "rotY": -0.2
+    },
+    {
+      "id": "crate_1",
+      "kind": "supply_crate",
+      "x": 42,
+      "z": 24,
+      "rotY": 0.4
+    },
+    {
+      "id": "crate_2",
+      "kind": "supply_crate",
+      "x": -78,
+      "z": -18,
+      "rotY": 0.0
+    },
+    {
+      "id": "barrier_3",
+      "kind": "concrete_barrier",
+      "x": 88,
+      "z": -55,
+      "rotY": 1.5
+    },
+    {
+      "id": "crate_3",
+      "kind": "supply_crate",
+      "x": -105,
+      "z": 52,
+      "rotY": 0.7
+    }
+  ]
+}

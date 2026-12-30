@@ -1,0 +1,368 @@
+[
+  {
+    "pts": [
+      [
+        -72,
+        -40
+      ],
+      [
+        -56,
+        -40
+      ],
+      [
+        -56,
+        -26
+      ],
+      [
+        -72,
+        -26
+      ]
+    ],
+    "height": 9.6,
+    "destructible": false,
+    "material": "rc",
+    "kind": "residential"
+  },
+  {
+    "pts": [
+      [
+        34,
+        48
+      ],
+      [
+        54,
+        48
+      ],
+      [
+        54,
+        64
+      ],
+      [
+        34,
+        64
+      ]
+    ],
+    "height": 10.5,
+    "destructible": false,
+    "material": "rc",
+    "kind": "industrial"
+  },
+  {
+    "pts": [
+      [
+        -135,
+        58
+      ],
+      [
+        -118,
+        58
+      ],
+      [
+        -118,
+        72
+      ],
+      [
+        -135,
+        72
+      ]
+    ],
+    "height": 7.2,
+    "destructible": false,
+    "material": "rc",
+    "kind": "apartments"
+  },
+  {
+    "pts": [
+      [
+        175,
+        -155
+      ],
+      [
+        196,
+        -155
+      ],
+      [
+        196,
+        -138
+      ],
+      [
+        175,
+        -138
+      ]
+    ],
+    "height": 8.0,
+    "destructible": false,
+    "material": "rc",
+    "kind": "commercial"
+  },
+  {
+    "pts": [
+      [
+        -48,
+        46
+      ],
+      [
+        -41,
+        46
+      ],
+      [
+        -41,
+        52
+      ],
+      [
+        -48,
+        52
+      ]
+    ],
+    "height": 3.2,
+    "destructible": true,
+    "material": "tin",
+    "kind": "shed"
+  },
+  {
+    "pts": [
+      [
+        55,
+        -45
+      ],
+      [
+        62,
+        -45
+      ],
+      [
+        62,
+        -39
+      ],
+      [
+        55,
+        -39
+      ]
+    ],
+    "height": 3.0,
+    "destructible": true,
+    "material": "brick",
+    "kind": "barn"
+  },
+  {
+    "pts": [
+      [
+        -165,
+        -55
+      ],
+      [
+        -157,
+        -55
+      ],
+      [
+        -157,
+        -49
+      ],
+      [
+        -165,
+        -49
+      ]
+    ],
+    "height": 2.9,
+    "destructible": true,
+    "material": "tin",
+    "kind": "greenhouse"
+  },
+  {
+    "pts": [
+      [
+        122,
+        62
+      ],
+      [
+        129,
+        62
+      ],
+      [
+        129,
+        68
+      ],
+      [
+        122,
+        68
+      ]
+    ],
+    "height": 3.1,
+    "destructible": true,
+    "material": "tin",
+    "kind": "hut"
+  },
+  {
+    "pts": [
+      [
+        -92,
+        -145
+      ],
+      [
+        -85,
+        -145
+      ],
+      [
+        -85,
+        -139
+      ],
+      [
+        -92,
+        -139
+      ]
+    ],
+    "height": 3.2,
+    "destructible": true,
+    "material": "brick",
+    "kind": "shed"
+  },
+  {
+    "pts": [
+      [
+        -65.0,
+        28.45
+      ],
+      [
+        -42.0,
+        28.45
+      ],
+      [
+        -42.0,
+        27.55
+      ],
+      [
+        -65.0,
+        27.55
+      ]
+    ],
+    "height": 1.4,
+    "area": 20.7,
+    "destructible": true,
+    "material": "brick",
+    "kind": "low_wall"
+  },
+  {
+    "pts": [
+      [
+        26.0,
+        -23.55
+      ],
+      [
+        50.0,
+        -23.55
+      ],
+      [
+        50.0,
+        -24.45
+      ],
+      [
+        26.0,
+        -24.45
+      ]
+    ],
+    "height": 1.6,
+    "area": 21.6,
+    "destructible": true,
+    "material": "tin",
+    "kind": "tin_fence"
+  },
+  {
+    "pts": [
+      [
+        -120.0,
+        -19.55
+      ],
+      [
+        -96.0,
+        -19.55
+      ],
+      [
+        -96.0,
+        -20.45
+      ],
+      [
+        -120.0,
+        -20.45
+      ]
+    ],
+    "height": 1.4,
+    "area": 21.6,
+    "destructible": true,
+    "material": "brick",
+    "kind": "low_wall"
+  },
+  {
+    "pts": [
+      [
+        117.55,
+        -32.0
+      ],
+      [
+        117.55,
+        -8.0
+      ],
+      [
+        118.45,
+        -8.0
+      ],
+      [
+        118.45,
+        -32.0
+      ]
+    ],
+    "height": 1.7,
+    "area": 21.6,
+    "destructible": true,
+    "material": "tin",
+    "kind": "tin_fence"
+  },
+  {
+    "pts": [
+      [
+        -26.45,
+        75.0
+      ],
+      [
+        -26.45,
+        102.0
+      ],
+      [
+        -25.55,
+        102.0
+      ],
+      [
+        -25.55,
+        75.0
+      ]
+    ],
+    "height": 1.5,
+    "area": 24.3,
+    "destructible": true,
+    "material": "brick",
+    "kind": "low_wall"
+  },
+  {
+    "pts": [
+      [
+        77.55,
+        70.0
+      ],
+      [
+        77.55,
+        95.0
+      ],
+      [
+        78.45,
+        95.0
+      ],
+      [
+        78.45,
+        70.0
+      ]
+    ],
+    "height": 1.6,
+    "area": 22.5,
+    "destructible": true,
+    "material": "tin",
+    "kind": "tin_fence"
+  }
+]
