@@ -116,41 +116,94 @@ export class HudManager {
     const ctx = this.mCtx;
     const w = this.el.minimap.width, h = this.el.minimap.height;
     ctx.clearRect(0, 0, w, h);
-    if (chunk.maskImage) {
-      ctx.globalAlpha = 0.55;
-      ctx.drawImage(chunk.maskImage, 0, 0, w, h);
-      ctx.globalAlpha = 1;
+
+    if (chunk.minimapBaseCanvas) {
+      ctx.drawImage(chunk.minimapBaseCanvas, 0, 0, w, h);
     } else {
-      ctx.fillStyle = '#142018';
+      ctx.fillStyle = '#0e1812';
       ctx.fillRect(0, 0, w, h);
     }
 
     const toMini = (x, z) => [((x + chunk.size * 0.5) / chunk.size) * w, ((z + chunk.size * 0.5) / chunk.size) * h];
+    const [px, py] = toMini(tank.pos.x, tank.pos.z);
 
-    // Targets
+    // Draw enemy targets + dashed bearing line to nearest target
+    let nearest = null;
+    let nearestD = Infinity;
     for (const t of targets) {
       if (!t.alive) continue;
       const [mx, my] = toMini(t.x, t.z);
-      ctx.fillStyle = '#ff4d4d';
-      ctx.beginPath(); ctx.arc(mx, my, 3.5, 0, Math.PI * 2); ctx.fill();
+      const d = Math.hypot(t.x - tank.pos.x, t.z - tank.pos.z);
+      if (d < nearestD) { nearestD = d; nearest = [mx, my]; }
+
+      ctx.fillStyle = '#ff3b3b';
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.arc(mx, my, 4, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     }
 
-    // Rival tank (PvP)
+    if (nearest) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255, 90, 90, 0.55)';
+      ctx.setLineDash([3, 3]);
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(nearest[0], nearest[1]); ctx.stroke();
+      ctx.restore();
+    }
+
     if (rivalTank) {
       const [rx, ry] = toMini(rivalTank.pos.x, rivalTank.pos.z);
       ctx.fillStyle = '#ff9f1c';
-      ctx.beginPath(); ctx.arc(rx, ry, 4.5, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#fff';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(rx, ry, 5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     }
 
-    // Player tank
-    const [px, py] = toMini(tank.pos.x, tank.pos.z);
+    // Pulsing beacon ring around player so position is unmistakable
+    const pulse = (performance.now() * 0.003) % 1;
+    ctx.strokeStyle = `rgba(92, 225, 230, ${(1 - pulse) * 0.9})`;
+    ctx.lineWidth = 1.8;
+    ctx.beginPath(); ctx.arc(px, py, 6 + pulse * 14, 0, Math.PI * 2); ctx.stroke();
+
+    // Turret view cone (bright amber)
+    const turretWorldYaw = tank.hullYaw + tank.turretRelYaw;
+    ctx.save();
+    ctx.translate(px, py);
+    ctx.rotate(-turretWorldYaw);
+    ctx.fillStyle = 'rgba(255, 212, 71, 0.28)';
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.arc(0, 0, 28, -Math.PI * 0.5 - 0.32, -Math.PI * 0.5 + 0.32);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = '#ffd447';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -24); ctx.stroke();
+    ctx.restore();
+
+    // High-contrast player hull arrow (bright cyan fill + thick white outline)
     ctx.save();
     ctx.translate(px, py);
     ctx.rotate(-tank.hullYaw);
-    ctx.fillStyle = '#39ff14';
+    ctx.fillStyle = '#00f5ff';
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 1.8;
     ctx.beginPath();
-    ctx.moveTo(0, -6); ctx.lineTo(4.5, 5); ctx.lineTo(-4.5, 5); ctx.closePath();
+    ctx.moveTo(0, -8); ctx.lineTo(6, 6); ctx.lineTo(0, 3); ctx.lineTo(-6, 6); ctx.closePath();
     ctx.fill();
+    ctx.stroke();
     ctx.restore();
+
+    // North badge & live coordinates
+    ctx.fillStyle = 'rgba(0,0,0,0.65)';
+    ctx.fillRect(3, 3, 16, 14);
+    ctx.fillRect(3, h - 16, w - 6, 13);
+    ctx.fillStyle = '#ffd447';
+    ctx.font = 'bold 10px Consolas, monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText('N', 11, 13);
+    ctx.fillStyle = '#00f5ff';
+    ctx.font = '9px Consolas, monospace';
+    ctx.fillText(`YOU (${Math.round(tank.pos.x)}, ${Math.round(-tank.pos.z)})`, w * 0.5, h - 6);
   }
 }

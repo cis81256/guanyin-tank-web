@@ -143,6 +143,12 @@ export class TankController {
     this.rpmRatio = THREE.MathUtils.clamp(Math.abs(this.speed) / MAX_ROAD_SPEED + Math.abs(steer) * 0.25, 0, 1);
     this.shake = Math.max(0, this.shake - dt * 1.8);
 
+    // Differential left/right track animation (forward, reverse & neutral pivot turn)
+    if (this.model.animateTracks) {
+      const turnLinear = steer * turnRate * 2.2;
+      this.model.animateTracks(dt, this.speed - turnLinear, this.speed + turnLinear);
+    }
+
     this._updateMudParticles(dt);
     this.syncModel();
     this.audio?.update(dt, { speedKmh, rpmRatio: this.rpmRatio, throttle, surface: this.surface });

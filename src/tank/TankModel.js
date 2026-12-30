@@ -21,18 +21,109 @@ export async function preloadTankModel(url = './models/cm11.glb') {
   }
 }
 
+/**
+ * Adds 3D animated track cleats (stadium loop) + rotating road wheel hub caps
+ * on both sides of the hull so differential track motion is clearly visible.
+ */
+function attachAnimatedTracks(root) {
+  const cleatGeo = new THREE.BoxGeometry(0.76, 0.09, 0.24);
+  const cleatMat = new THREE.MeshStandardMaterial({ color: 0x1c1e1c, roughness: 0.85, metalness: 0.45 });
+  const hubGeo = new THREE.CylinderGeometry(0.28, 0.28, 0.08, 8);
+  hubGeo.rotateZ(Math.PI / 2);
+  const hubMat = new THREE.MeshStandardMaterial({ color: 0x383d36, roughness: 0.65, metalness: 0.5 });
+  const lugGeo = new THREE.BoxGeometry(0.11, 0.44, 0.08);
+  const lugMat = new THREE.MeshStandardMaterial({ color: 0x62685e, roughness: 0.6, metalness: 0.6 });
+
+  const zMin = -3.12;
+  const zMax = 3.02;
+  const straightLen = zMax - zMin; // 6.14m
+  const radius = 0.54;
+  const arcLen = Math.PI * radius;
+  const perimeter = straightLen * 2 + arcLen * 2;
+  const yCenter = 0.66;
+  const numCleats = 24;
+
+  const sides = [-1, 1].map((side) => {
+    const xPos = side * 1.50;
+    const cleats = [];
+    for (let i = 0; i < numCleats; i++) {
+      const m = new THREE.Mesh(cleatGeo, cleatMat);
+      m.castShadow = true;
+      root.add(m);
+      cleats.push(m);
+    }
+
+    // 6 rotating road wheel hubs + spoke bars along outer side of track
+    const wheels = [];
+    for (let i = 0; i < 6; i++) {
+      const wg = new THREE.Group();
+      wg.position.set(side * 1.92, 0.44, -2.25 + i * 0.90);
+      wg.add(new THREE.Mesh(hubGeo, hubMat));
+      const lug1 = new THREE.Mesh(lugGeo, lugMat);
+      const lug2 = new THREE.Mesh(lugGeo, lugMat);
+      lug2.rotation.x = Math.PI / 2;
+      wg.add(lug1, lug2);
+      root.add(wg);
+      wheels.push(wg);
+    }
+    return { side, xPos, cleats, wheels, phase: 0 };
+  });
+
+  function placeLoop(sideObj) {
+    const { xPos, cleats, phase } = sideObj;
+    for (let i = 0; i < cleats.length; i++) {
+      let s = ((i / cleats.length) * perimeter + phase) % perimeter;
+      if (s < 0) s += perimeter;
+      const m = cleats[i];
+      if (s < straightLen) {
+        // Bottom run (zMin -> zMax, touching ground)
+        m.position.set(xPos, yCenter - radius, zMin + s);
+        m.rotation.set(0, 0, 0);
+      } else if (s < straightLen + arcLen) {
+        // Rear drive sprocket arc
+        const a = ((s - straightLen) / arcLen) * Math.PI;
+        m.position.set(xPos, yCenter - Math.cos(a) * radius, zMax + Math.sin(a) * radius);
+        m.rotation.set(-a, 0, 0);
+      } else if (s < straightLen * 2 + arcLen) {
+        // Top return run (zMax -> zMin)
+        const d = s - straightLen - arcLen;
+        m.position.set(xPos, yCenter + radius, zMax - d);
+        m.rotation.set(0, 0, 0);
+      } else {
+        // Front idler arc
+        const a = ((s - straightLen * 2 - arcLen) / arcLen) * Math.PI;
+        m.position.set(xPos, yCenter + Math.cos(a) * radius, zMin - Math.sin(a) * radius);
+        m.rotation.set(a, 0, 0);
+      }
+    }
+  }
+
+  for (const s of sides) placeLoop(s);
+
+  return function animateTracks(dt, leftSpeedMs, rightSpeedMs) {
+    const v = [leftSpeedMs, rightSpeedMs];
+    for (let idx = 0; idx < 2; idx++) {
+      const s = sides[idx];
+      const spd = v[idx];
+      if (Math.abs(spd) < 0.01) continue;
+      s.phase += spd * dt;
+      placeLoop(s);
+      const dTheta = (spd * dt) / 0.36;
+      for (const w of s.wheels) w.rotation.x -= dTheta;
+    }
+  };
+}
+
 function buildFromGltf(tintHex = null) {
   const src = cachedGltfScene.clone(true);
   const root = new THREE.Group();
 
-  // Hull wrapper (transforms +X forward GLB -> -Z forward Three.js)
   const hull = new THREE.Group();
   hull.position.set(0, Y_OFFSET, 0);
   hull.rotation.y = Math.PI / 2;
   hull.scale.setScalar(SCALE);
   root.add(hull);
 
-  // Turret ring pivot in local -Z forward space: GLB (0.03, 0.21, 0)
   const tx = 0;
   const ty = 0.21 * SCALE + Y_OFFSET;
   const tz = -0.03 * SCALE;
@@ -46,7 +137,6 @@ function buildFromGltf(tintHex = null) {
   turretInner.scale.setScalar(SCALE);
   turret.add(turretInner);
 
-  // Trunnion pivot in local space: GLB (0.243, 0.268, 0.004)
   const bx = 0.004 * SCALE;
   const by = 0.268 * SCALE + Y_OFFSET;
   const bz = -0.243 * SCALE;
@@ -90,6 +180,8 @@ function buildFromGltf(tintHex = null) {
     }
   }
 
+  const animateTracks = attachAnimatedTracks(root);
+
   return {
     root,
     hull,
@@ -97,6 +189,7 @@ function buildFromGltf(tintHex = null) {
     barrelPivot,
     barrel: barrelInner,
     muzzlePoint,
+    animateTracks,
   };
 }
 
@@ -141,7 +234,9 @@ function buildProceduralFallback(bodyHex = 0x4b5838, accentHex = 0x3b462b) {
   muzzlePoint.position.set(0, 0, -5.3);
   barrelPivot.add(muzzlePoint);
 
-  return { root, hull, turret, barrelPivot, barrel, muzzlePoint };
+  const animateTracks = attachAnimatedTracks(root);
+
+  return { root, hull, turret, barrelPivot, barrel, muzzlePoint, animateTracks };
 }
 
 export function createTankModel(bodyHex = 0x4b5838, accentHex = 0x3b462b) {
