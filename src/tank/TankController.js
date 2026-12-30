@@ -159,7 +159,8 @@ export class TankController {
     // Sink in mud + mud spray particles
     const targetSink = inMud ? 0.15 : 0;
     this.sink += (targetSink - this.sink) * Math.min(1, dt * 6);
-    const groundY = this.chunk.getGroundHeight(this.pos.x, this.pos.z);
+    const tileY = this.googleTiles?.getGroundHeight(this.pos.x, this.pos.z);
+    const groundY = tileY != null ? tileY : this.chunk.getGroundHeight(this.pos.x, this.pos.z);
     this.pos.y = groundY - this.sink;
 
     if ((inMud || onSand) && Math.abs(this.speed) > 0.6) {

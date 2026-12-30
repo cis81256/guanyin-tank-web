@@ -3,6 +3,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
 import './style.css';
 import { ChunkLoader } from './world/ChunkLoader.js';
+import { GoogleTilesLayer } from './world/GoogleTilesLayer.js';
 import { DestructionSystem } from './world/DestructionSystem.js';
 import { TankController } from './tank/TankController.js';
 import { preloadTankModel } from './tank/TankModel.js';
@@ -85,6 +86,7 @@ applySkyMode(0);
 
 const audio = new TankAudio();
 const chunk = new ChunkLoader(scene);
+const googleTiles = new GoogleTilesLayer(scene, camera, renderer, (msg) => hud.setNetStatus(msg));
 const destruction = new DestructionSystem(scene, chunk, audio);
 const combat = new CombatSystem(scene, chunk, destruction, audio);
 const hud = new HudManager();
@@ -174,7 +176,35 @@ async function boot() {
   ]);
   destruction.loadBuildings(buildings);
   tank = new TankController(scene, chunk, destruction, audio, { spawn: meta.playerSpawn });
+  tank.googleTiles = googleTiles;
   combat.spawnTargets(meta.enemySpawns || []);
+
+  // Load saved or ?gkey=... Google 3D Tiles API key
+  const urlKey = new URLSearchParams(window.location.search).get('gkey') || '';
+  const savedKey = urlKey || localStorage.getItem('guanyin_google_tiles_key') || '';
+  const gkeyInput = document.getElementById('inp-gkey');
+  if (gkeyInput && savedKey) gkeyInput.value = savedKey;
+
+  const setGoogle3DMode = (enable, keyOverride = null) => {
+    const btn = document.getElementById('btn-google-3d');
+    if (enable) {
+      const k = (keyOverride ?? gkeyInput?.value ?? localStorage.getItem('guanyin_google_tiles_key') ?? '').trim();
+      if (!k) return false;
+      localStorage.setItem('guanyin_google_tiles_key', k);
+      const ok = googleTiles.enable(k, meta.center.lat, meta.center.lon);
+      if (ok) {
+        chunk.group.visible = false;
+        destruction.group.visible = false;
+        if (btn) btn.textContent = '🌍 Google 3D';
+        return true;
+      }
+    }
+    googleTiles.disable();
+    chunk.group.visible = true;
+    destruction.group.visible = true;
+    if (btn) btn.textContent = '🗺 OSM實景';
+    return false;
+  };
 
   // Lobby bindings
   document.getElementById('btn-start-game').addEventListener('click', () => {
@@ -182,11 +212,14 @@ async function boot() {
     role = document.getElementById('sel-role').value;
     const netType = document.getElementById('sel-net').value;
     const room = (document.getElementById('inp-room').value || 'guanyin01').trim();
+    const gkey = (gkeyInput?.value || '').trim();
 
     if (netType === 'broadcast') mp.connectBroadcast(room);
     else if (netType === 'peer_host') mp.hostPeer(room);
     else if (netType === 'peer_join') mp.joinPeer(room);
     else { mp.disconnect(); hud.setNetStatus('單人本機模式'); }
+
+    if (gkey) setGoogle3DMode(true, gkey);
 
     document.getElementById('lobby-overlay').classList.add('hidden');
     audio.init();
@@ -194,6 +227,18 @@ async function boot() {
   });
 
   // HUD controls
+  document.getElementById('btn-google-3d')?.addEventListener('click', () => {
+    if (googleTiles.active) {
+      setGoogle3DMode(false);
+    } else {
+      const existing = (gkeyInput?.value || localStorage.getItem('guanyin_google_tiles_key') || '').trim();
+      const k = existing || window.prompt('請貼上 Google Map Tiles API Key（留空取消）：') || '';
+      if (k.trim()) {
+        if (gkeyInput) gkeyInput.value = k.trim();
+        setGoogle3DMode(true, k.trim());
+      }
+    }
+  });
   document.getElementById('btn-sky-time')?.addEventListener('click', () => applySkyMode(skyModeIdx + 1));
   hud.el.viewBtn.addEventListener('click', () => tank.toggleDriverView());
   hud.el.roleBtn.addEventListener('click', () => { role = role === 'driver' ? 'gunner' : 'driver'; });
@@ -414,6 +459,7 @@ function animate(now = performance.now()) {
   lastT = now;
 
   chunk.update(dt);
+  googleTiles.update();
   destruction.update(dt);
 
   if (tank && running) {

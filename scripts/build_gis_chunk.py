@@ -15,11 +15,135 @@ import numpy as np
 import requests
 from PIL import Image, ImageDraw, ImageFilter
 
-OVERPASS_URL = "https://overpass-api.de/api/interpreter"
+OVERPASS_URLS = [
+    "https://overpass-api.de/api/interpreter",
+    "https://overpass.kumi.systems/api/interpreter",
+]
 NLSC_WMTS_URL = "https://wmts.nlsc.gov.tw/wmts/PHOTO2/default/GoogleMapsCompatible/{z}/{y}/{x}"
-TIMEOUT = 15
+TIMEOUT = 22
 MASK_SIZE = 1024
 HEIGHT_SIZE = 384
+
+
+def latlon_to_local(lat, lon, c_lat, c_lon):
+    m_lat = 111320.0
+    m_lon = 111320.0 * math.cos(math.radians(c_lat))
+    return (lon - c_lon) * m_lon, -(lat - c_lat) * m_lat
+
+
+def poly_area(pts):
+    if len(pts) < 3:
+        return 0.0
+    a = 0.0
+    for i in range(len(pts)):
+        x1, z1 = pts[i]
+        x2, z2 = pts[(i + 1) % len(pts)]
+        a += x1 * z2 - x2 * z1
+    return abs(a) * 0.5
+
+
+def fetch_osm_real(lat, lon, size_m):
+    """Fetch real Guanyin OSM roads, buildings, farmlands, waterways."""
+    dlat, dlon = deg_per_meter(lat)
+    half = size_m * 0.52
+    s, n = lat - half * dlat, lat + half * dlat
+    w, e = lon - half * dlon, lon + half * dlon
+    bbox = f"{s:.6f},{w:.6f},{n:.6f},{e:.6f}"
+    query = (
+        f"[out:json][timeout:20];("
+        f'way["highway"~"motorway|trunk|primary|secondary|tertiary|unclassified|residential|service"]({bbox});'
+        f'way["landuse"~"farmland|paddy|meadow|orchard|farmyard"]({bbox});'
+        f'way["building"]({bbox});'
+        f'way["waterway"~"river|stream|canal|ditch|drain"]({bbox});'
+        f");(._;>;);out body;"
+    )
+    headers = {
+        "User-Agent": "GuanyinTankSimulator/1.0 (https://cis81256.github.io/guanyin-tank-web/)",
+        "Accept": "application/json",
+    }
+    for url in OVERPASS_URLS:
+        try:
+            r = requests.post(url, data={"data": query}, headers=headers, timeout=TIMEOUT)
+            r.raise_for_status()
+            data = r.json()
+            els = data.get("elements", [])
+            if len(els) > 20:
+                print(f"[OSM] Fetched {len(els)} REAL Guanyin elements from {url}")
+                return data
+        except Exception as exc:
+            print(f"[OSM] {url} failed ({exc})")
+    return None
+
+
+def parse_real_osm(data, c_lat, c_lon, size_m):
+    nodes = {}
+    for el in data.get("elements", []):
+        if el.get("type") == "node":
+            nodes[el["id"]] = latlon_to_local(el["lat"], el["lon"], c_lat, c_lon)
+
+    roads, farmlands, waterways, buildings = [], [], [], []
+    half = size_m * 0.52
+
+    for el in data.get("elements", []):
+        if el.get("type") != "way":
+            continue
+        tags = el.get("tags", {})
+        pts = [nodes[nid] for nid in el.get("nodes", []) if nid in nodes]
+        if len(pts) < 2:
+            continue
+
+        if "highway" in tags:
+            hw = tags["highway"]
+            width = 13.0 if hw in ("motorway", "trunk") else (10.5 if hw in ("primary", "secondary") else (8.0 if hw in ("tertiary", "unclassified") else 5.8))
+            is_main = hw in ("motorway", "trunk", "primary", "secondary", "tertiary")
+            # Decimate long polylines lightly for crisp WebGL rendering
+            clipped = [[round(x, 1), round(z, 1)] for x, z in pts if abs(x) <= half and abs(z) <= half]
+            if len(clipped) >= 2:
+                roads.append({"pts": clipped, "width": width, "main": is_main, "name": tags.get("name", "")})
+        elif tags.get("landuse") in ("farmland", "paddy", "meadow", "orchard", "farmyard"):
+            if len(pts) >= 3:
+                farmlands.append([[round(x, 1), round(z, 1)] for x, z in pts])
+        elif "waterway" in tags:
+            ww = tags["waterway"]
+            width = 12.0 if ww in ("river", "canal") else (7.0 if ww == "stream" else 4.2)
+            waterways.append({"pts": [[round(x, 1), round(z, 1)] for x, z in pts], "width": width})
+        elif "building" in tags and len(pts) >= 3:
+            area = poly_area(pts)
+            if area < 14.0 or area > 8000.0:
+                continue
+            cx = sum(p[0] for p in pts) / len(pts)
+            cz = sum(p[1] for p in pts) / len(pts)
+            if abs(cx) > size_m * 0.48 or abs(cz) > size_m * 0.48:
+                continue
+            try:
+                levels = float(tags.get("building:levels", 1))
+            except ValueError:
+                levels = 1.0
+            btype = tags.get("building", "yes")
+            is_light = btype in ("shed", "barn", "greenhouse", "hut", "garage", "roof")
+            is_heavy = btype in ("apartments", "industrial", "commercial", "warehouse", "school", "public")
+            destructible = (is_light or area <= 65.0) and (levels < 2.0) and (not is_heavy)
+            height = max(3.2, min(22.0, levels * 3.4)) if not destructible else min(3.6, max(2.6, levels * 3.0))
+            buildings.append({
+                "pts": [[round(x, 1), round(z, 1)] for x, z in pts[:12]],
+                "height": round(height, 1),
+                "area": round(area, 1),
+                "destructible": destructible,
+                "material": "tin" if (destructible and btype in ("shed", "greenhouse", "roof")) else ("brick" if destructible else "rc"),
+                "kind": btype,
+            })
+
+    # Cap buildings to 220 closest/largest so mobile WebGL stays 60fps
+    if len(buildings) > 220:
+        buildings.sort(key=lambda b: (0 if not b["destructible"] else 1, -b["area"]))
+        buildings = buildings[:220]
+    # Keep top 90 roads (prioritize main highways & village roads)
+    if len(roads) > 90:
+        roads.sort(key=lambda r: (0 if r["main"] else 1, -len(r["pts"])))
+        roads = roads[:90]
+
+    print(f"[OSM] Parsed REAL Guanyin: {len(roads)} roads, {len(buildings)} buildings, {len(farmlands)} farmlands, {len(waterways)} waterways.")
+    return roads, farmlands, waterways, buildings
 
 
 def deg_per_meter(lat_deg):
@@ -369,7 +493,18 @@ def main():
     out_dir = Path(args.out)
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    roads, farmlands, waterways, buildings = build_guanyin_coastal_features(args.size)
+    osm = fetch_osm_real(args.lat, args.lon, args.size)
+    p_roads, p_farmlands, p_waterways, p_buildings = build_guanyin_coastal_features(args.size)
+    if osm:
+        r_roads, r_farmlands, r_waterways, r_buildings = parse_real_osm(osm, args.lat, args.lon, args.size)
+        roads = r_roads if len(r_roads) >= 8 else p_roads
+        farmlands = r_farmlands if len(r_farmlands) >= 3 else p_farmlands
+        waterways = r_waterways if len(r_waterways) >= 1 else p_waterways
+        buildings = r_buildings if len(r_buildings) >= 10 else p_buildings
+        osm_source = "real_osm"
+    else:
+        roads, farmlands, waterways, buildings = p_roads, p_farmlands, p_waterways, p_buildings
+        osm_source = "procedural_fallback"
     bridges = detect_bridges(roads, waterways)
 
     height_img = build_heightmap(waterways, args.size)
@@ -403,6 +538,7 @@ def main():
 
     meta = {
         "chunkId": out_dir.name,
+        "osmSource": osm_source,
         "center": {"lat": args.lat, "lon": args.lon},
         "sizeMeters": args.size,
         "heightRange": {"min": -4.0, "max": 8.0},

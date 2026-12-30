@@ -9,6 +9,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "3d-tiles-renderer": "^0.5.5",
     "html2canvas": "^1.4.1",
     "peerjs": "^1.5.4",
     "qrcode": "^1.5.4",

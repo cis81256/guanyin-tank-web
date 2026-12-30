@@ -150,7 +150,7 @@ export class ChunkLoader {
   }
 
   async load(chunkPath = './chunks/chunk_0_0') {
-    const v = '?v=20261231b';
+    const v = '?v=20261231c';
     const [meta, buildings, bridges, props, hImg, mImg, orthoImg] = await Promise.all([
       fetch(`${chunkPath}/chunk_meta.json${v}`).then((r) => r.json()),
       fetch(`${chunkPath}/buildings.json${v}`).then((r) => r.json()),
@@ -701,14 +701,17 @@ export class ChunkLoader {
     if (grassMesh.instanceColor) grassMesh.instanceColor.needsUpdate = true;
     this.group.add(grassMesh);
 
-    // 2. 220 Coastal Windbreak Trees (individual knockable groups so tanks topple trees instead of clipping through!)
-    const maxTrees = 220;
-    const trunkGeo = new THREE.CylinderGeometry(0.24, 0.38, 3.8, 6);
-    trunkGeo.translate(0, 1.9, 0);
-    const crownGeo = new THREE.ConeGeometry(2.4, 6.8, 7);
-    crownGeo.translate(0, 6.1, 0);
-    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x523f2c, roughness: 0.92 });
-    const crownMat = new THREE.MeshStandardMaterial({ color: 0x2c5628, roughness: 0.86 });
+    // 2. 200 Realistic Multi-Canopy Taiwanese Coastal Trees (irregular clustered foliage, knockable!)
+    const maxTrees = 200;
+    const trunkGeo = new THREE.CylinderGeometry(0.22, 0.38, 3.4, 7);
+    trunkGeo.translate(0, 1.7, 0);
+    const leafGeo = new THREE.IcosahedronGeometry(1.75, 1);
+    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x574230, roughness: 0.94 });
+    const leafMats = [
+      new THREE.MeshStandardMaterial({ color: 0x2f5e2c, roughness: 0.86 }),
+      new THREE.MeshStandardMaterial({ color: 0x3d6e32, roughness: 0.84 }),
+      new THREE.MeshStandardMaterial({ color: 0x274d26, roughness: 0.88 }),
+    ];
 
     let tCount = 0;
     for (let tries = 0; tries < 5000 && tCount < maxTrees; tries++) {
@@ -719,16 +722,26 @@ export class ChunkLoader {
       if (surf === 'road' || surf === 'water' || surf === 'sand') continue;
       if (isBlocked(x, z, 7)) continue;
       const y = this.getGroundHeight(x, z);
-      const sc = 0.8 + rand() * 0.75;
+      const sc = 0.78 + rand() * 0.65;
       const tg = new THREE.Group();
       tg.position.set(x, y - 0.1, z);
       tg.rotation.y = rand() * Math.PI * 2;
-      tg.scale.set(sc, sc * (0.85 + rand() * 0.35), sc);
+      tg.scale.set(sc, sc * (0.88 + rand() * 0.28), sc);
+
       const tr = new THREE.Mesh(trunkGeo, trunkMat);
       tr.castShadow = true;
-      const cr = new THREE.Mesh(crownGeo, crownMat);
-      cr.castShadow = true;
-      tg.add(tr, cr);
+      tg.add(tr);
+
+      // 3 overlapping organic leafy canopy puffs (replaces cartoon cones!)
+      const offsets = [[0, 4.4, 0, 1.15], [1.05, 3.7, 0.55, 0.82], [-0.95, 3.85, -0.5, 0.86]];
+      offsets.forEach(([ox, oy, oz, os], idx) => {
+        const puff = new THREE.Mesh(leafGeo, leafMats[(tCount + idx) % leafMats.length]);
+        puff.position.set(ox, oy, oz);
+        puff.scale.set(os * 1.15, os * 0.82, os);
+        puff.castShadow = true;
+        tg.add(puff);
+      });
+
       this.group.add(tg);
       this.knockables.push({ group: tg, x, z, radius: 2.5, knocked: false, fallAngle: 0, fallAxisX: 1, fallAxisZ: 0 });
       tCount++;
