@@ -19,26 +19,27 @@ function getImageData(img) {
   return ctx.getImageData(0, 0, img.width, img.height);
 }
 
-function makeAsphaltTexture() {
+function makeAsphaltTexture(pbrImg = null) {
   const c = document.createElement('canvas');
-  c.width = 256;
-  c.height = 256;
+  c.width = 512;
+  c.height = 512;
   const ctx = c.getContext('2d');
-  ctx.fillStyle = '#383b40';
-  ctx.fillRect(0, 0, 256, 256);
-  for (let i = 0; i < 4500; i++) {
-    const v = 45 + ((i * 37) % 26);
-    ctx.fillStyle = `rgb(${v},${v + 1},${v + 3})`;
-    ctx.fillRect((i * 73) % 256, (i * 139) % 256, 2, 2);
+  if (pbrImg) {
+    ctx.drawImage(pbrImg, 0, 0, 512, 512);
+    ctx.fillStyle = 'rgba(20, 22, 26, 0.25)';
+    ctx.fillRect(0, 0, 512, 512);
+  } else {
+    ctx.fillStyle = '#383b40';
+    ctx.fillRect(0, 0, 512, 512);
   }
   // White shoulder lines
   ctx.fillStyle = 'rgba(240, 245, 240, 0.88)';
-  ctx.fillRect(14, 0, 6, 256);
-  ctx.fillRect(236, 0, 6, 256);
+  ctx.fillRect(24, 0, 10, 512);
+  ctx.fillRect(478, 0, 10, 512);
   // Double yellow Taiwan center lines
   ctx.fillStyle = '#f0be2e';
-  ctx.fillRect(122, 0, 4, 256);
-  ctx.fillRect(130, 0, 4, 256);
+  ctx.fillRect(244, 0, 8, 512);
+  ctx.fillRect(260, 0, 8, 512);
 
   const tex = new THREE.CanvasTexture(c);
   tex.wrapS = THREE.RepeatWrapping;
@@ -150,8 +151,16 @@ export class ChunkLoader {
   }
 
   async load(chunkPath = './chunks/chunk_0_0') {
-    const v = '?v=20261231c';
-    const [meta, buildings, bridges, props, hImg, mImg, orthoImg] = await Promise.all([
+    const v = '?v=20270102';
+    const tl = new THREE.TextureLoader();
+    const loadOptTex = (u, srgb = true) => tl.loadAsync(u).then((t) => {
+      t.wrapS = t.wrapT = THREE.RepeatWrapping;
+      if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+      t.anisotropy = 4;
+      return t;
+    }).catch(() => null);
+
+    const [meta, buildings, bridges, props, hImg, mImg, orthoImg, asphaltImg, asphaltNor, mudDiff, sandDiff, grassDiff, grassNor] = await Promise.all([
       fetch(`${chunkPath}/chunk_meta.json${v}`).then((r) => r.json()),
       fetch(`${chunkPath}/buildings.json${v}`).then((r) => r.json()),
       fetch(`${chunkPath}/bridges.json${v}`).then((r) => r.json()),
@@ -159,7 +168,15 @@ export class ChunkLoader {
       loadImage(`${chunkPath}/terrain_height.png${v}`),
       loadImage(`${chunkPath}/surface_mask.png${v}`),
       loadImage(`${chunkPath}/ortho_texture.jpg${v}`),
+      loadImage(`./textures/pbr/asphalt_diff.jpg${v}`).catch(() => null),
+      loadOptTex(`./textures/pbr/asphalt_nor.jpg${v}`, false),
+      loadOptTex(`./textures/pbr/mud_diff.jpg${v}`, true),
+      loadOptTex(`./textures/pbr/sand_diff.jpg${v}`, true),
+      loadOptTex(`./textures/pbr/grass_diff.jpg${v}`, true),
+      loadOptTex(`./textures/pbr/grass_nor.jpg${v}`, false),
     ]);
+
+    this.pbr = { asphaltImg, asphaltNor, mudDiff, sandDiff, grassDiff, grassNor };
 
     this.meta = meta;
     this.size = meta.sizeMeters || 1000;
@@ -403,7 +420,50 @@ export class ChunkLoader {
       pos.setY(i, this._sampleHeightRaw(pos.getX(i), pos.getZ(i)));
     }
     geo.computeVertexNormals();
-    const mat = new THREE.MeshStandardMaterial({ map: orthoTex, roughness: 0.92, metalness: 0.04 });
+    const mat = new THREE.MeshStandardMaterial({
+      map: orthoTex,
+      roughness: 0.90,
+      metalness: 0.04,
+    });
+    if (this.pbr?.grassNor) {
+      this.pbr.grassNor.repeat.set(160, 160);
+      mat.normalMap = this.pbr.grassNor;
+      mat.normalScale = new THREE.Vector2(0.85, 0.85);
+    }
+    if (this.pbr?.mudDiff && this.pbr?.sandDiff && this.pbr?.grassDiff && this.maskImage) {
+      const maskTex = new THREE.Texture(this.maskImage);
+      maskTex.needsUpdate = true;
+      const { mudDiff, sandDiff, grassDiff } = this.pbr;
+      mat.onBeforeCompile = (shader) => {
+        shader.uniforms.uMask = { value: maskTex };
+        shader.uniforms.uMudDiff = { value: mudDiff };
+        shader.uniforms.uSandDiff = { value: sandDiff };
+        shader.uniforms.uGrassDiff = { value: grassDiff };
+        shader.fragmentShader = shader.fragmentShader
+          .replace(
+            '#include <map_pars_fragment>',
+            `#include <map_pars_fragment>
+            uniform sampler2D uMask;
+            uniform sampler2D uMudDiff;
+            uniform sampler2D uSandDiff;
+            uniform sampler2D uGrassDiff;`,
+          )
+          .replace(
+            '#include <map_fragment>',
+            `#include <map_fragment>
+            vec3 msk = texture2D(uMask, vMapUv).rgb;
+            vec2 dUv = vMapUv * 180.0;
+            vec3 mudC = texture2D(uMudDiff, dUv).rgb;
+            vec3 sandC = texture2D(uSandDiff, dUv).rgb;
+            vec3 grassC = texture2D(uGrassDiff, dUv).rgb;
+            float isSand = step(0.7, msk.r) * step(0.65, msk.g);
+            float isMud = (1.0 - isSand) * step(0.55, msk.g) * (1.0 - step(0.85, msk.b));
+            vec3 detail = mix(grassC, mudC, isMud);
+            detail = mix(detail, sandC, isSand);
+            diffuseColor.rgb = mix(diffuseColor.rgb, detail, 0.56);`,
+          );
+      };
+    }
     this.terrainMesh = new THREE.Mesh(geo, mat);
     this.terrainMesh.receiveShadow = true;
     this.group.add(this.terrainMesh);
@@ -419,7 +479,14 @@ export class ChunkLoader {
   }
 
   _build3DRoads(roads) {
-    const baseTex = makeAsphaltTexture();
+    const baseTex = makeAsphaltTexture(this.pbr?.asphaltImg || null);
+    const roadMat = new THREE.MeshStandardMaterial({
+      map: baseTex,
+      normalMap: this.pbr?.asphaltNor || null,
+      normalScale: new THREE.Vector2(0.75, 0.75),
+      roughness: 0.84,
+      metalness: 0.06,
+    });
     const poleMat = new THREE.MeshStandardMaterial({ color: 0x7a7e7b, roughness: 0.85 });
     const armMat = new THREE.MeshStandardMaterial({ color: 0x45494b, roughness: 0.7 });
     const poleGeo = new THREE.CylinderGeometry(0.14, 0.21, 8.6, 6);
@@ -461,8 +528,7 @@ export class ChunkLoader {
         geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
         geo.setIndex(indices);
         geo.computeVertexNormals();
-        const mat = new THREE.MeshStandardMaterial({ map: baseTex, roughness: 0.86, metalness: 0.06 });
-        const mesh = new THREE.Mesh(geo, mat);
+        const mesh = new THREE.Mesh(geo, roadMat);
         mesh.receiveShadow = true;
         this.group.add(mesh);
 
