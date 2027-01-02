@@ -140,17 +140,19 @@ export class TankController {
     const speedMul = this.surface === 'road' ? 1.0 : (onSand ? 0.68 : (this.surface === 'mud' ? 0.40 : (this.surface === 'water' ? 0.32 : 0.80)));
     const accelMul = inMud ? 0.50 : (onSand ? 0.76 : (this.surface === 'road' ? 1.0 : 0.85));
 
-    const throttle = canDrive ? ((input.forward ? 1 : 0) - (input.backward ? 1 : 0)) : 0;
-    const steer = canDrive ? ((input.left ? 1 : 0) - (input.right ? 1 : 0)) : 0;
+    const keyThrottle = (input.forward ? 1 : 0) - (input.backward ? 1 : 0);
+    const keySteer = (input.left ? 1 : 0) - (input.right ? 1 : 0);
+    const throttle = canDrive ? THREE.MathUtils.clamp(keyThrottle || (input.joyThrottle || 0), -1, 1) : 0;
+    const steer = canDrive ? THREE.MathUtils.clamp(keySteer || (input.joySteer || 0), -1, 1) : 0;
 
-    // Differential track steering & neutral pivot turn
+    // Differential track steering & neutral pivot turn (supports smooth analog joystick)
     const turnRate = (Math.abs(this.speed) < 0.8 ? 1.05 : 0.82) * (inMud ? 0.65 : 1.0);
     this.hullYaw += steer * turnRate * dt;
 
     const maxFwd = MAX_ROAD_SPEED * speedMul;
     const maxRev = MAX_REV_SPEED * speedMul;
-    const targetSpeed = throttle > 0 ? maxFwd : throttle < 0 ? -maxRev : 0;
-    const accel = (throttle === 0 ? 4.2 : BASE_ACCEL * accelMul);
+    const targetSpeed = throttle > 0 ? maxFwd * throttle : throttle < 0 ? maxRev * throttle : 0;
+    const accel = (Math.abs(throttle) < 0.05 ? 4.2 : BASE_ACCEL * accelMul);
     const step = accel * dt;
     this.speed += THREE.MathUtils.clamp(targetSpeed - this.speed, -step, step);
 
@@ -202,7 +204,7 @@ export class TankController {
     const targetSink = inMud ? 0.15 : 0;
     this.sink += (targetSink - this.sink) * Math.min(1, dt * 6);
     const tileY = this.googleTiles?.getGroundHeight(this.pos.x, this.pos.z);
-    const groundY = tileY != null ? tileY : this.chunk.getGroundHeight(this.pos.x, this.pos.z);
+    const groundY = tileY != null ? tileY : this.chunk.getGroundHeight(this.pos.x, this.pos.z, this.pos.y);
     this.pos.y = groundY - this.sink;
 
     // Track tread marks & rear track dust/sand/mud spray (gives unmistakable moving-track feedback!)

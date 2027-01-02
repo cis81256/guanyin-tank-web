@@ -99,8 +99,7 @@ let running = false;
 let elapsedTime = 0;
 let netAcc = 0;
 
-const input = { forward: false, backward: false, left: false, right: false };
-let cruiseActive = false;
+const input = { forward: false, backward: false, left: false, right: false, joyThrottle: 0, joySteer: 0 };
 const isTouchDevice = () => (
   window.matchMedia('(pointer: coarse)').matches ||
   'ontouchstart' in window ||
@@ -109,7 +108,6 @@ const isTouchDevice = () => (
 );
 const mobileControlsEl = document.getElementById('mobile-controls');
 const touchFireEl = document.getElementById('touch-fire');
-const touchCruiseEl = document.getElementById('touch-cruise');
 
 function syncMobileControlsVisibility() {
   if (mobileControlsEl) {
@@ -271,9 +269,9 @@ async function boot() {
 function startMatch() {
   elapsedTime = 0;
   running = true;
-  cruiseActive = false;
   input.forward = input.backward = input.left = input.right = false;
-  touchCruiseEl?.classList.remove('cruise-on');
+  input.joyThrottle = 0;
+  input.joySteer = 0;
   syncMobileControlsVisibility();
   if (mode === 'pvp') {
     const spawns = chunk.meta.pvpSpawns || [{ x: -12, z: 140, yaw: 0 }, { x: 96, z: -140, yaw: Math.PI }];
@@ -296,9 +294,9 @@ function startMatch() {
 function finishMatch() {
   if (!running) return;
   running = false;
-  cruiseActive = false;
   input.forward = input.backward = input.left = input.right = false;
-  touchCruiseEl?.classList.remove('cruise-on');
+  input.joyThrottle = 0;
+  input.joySteer = 0;
   syncMobileControlsVisibility();
   if (document.pointerLockElement) document.exitPointerLock?.();
   resultModal.show({
@@ -414,35 +412,74 @@ function bindInputs() {
   viewport.addEventListener('touchend', endDragTouch, { passive: true });
   viewport.addEventListener('touchcancel', endDragTouch, { passive: true });
 
-  // 觸控按鈕綁定
-  const setCruise = (on) => {
-    cruiseActive = !!on;
-    input.forward = cruiseActive;
-    touchCruiseEl?.classList.toggle('cruise-on', cruiseActive);
+  // 左側類比虛擬搖桿（支援多指操作、平滑油門與差速轉向）
+  const joyZone = document.getElementById('joystick-zone');
+  const joyBase = document.getElementById('joystick-base');
+  const joyKnob = document.getElementById('joystick-knob');
+  let joyTouchId = null;
+
+  const updateJoystick = (clientX, clientY) => {
+    if (!joyBase || !joyKnob) return;
+    const rect = joyBase.getBoundingClientRect();
+    const cx = rect.left + rect.width * 0.5;
+    const cy = rect.top + rect.height * 0.5;
+    const maxR = rect.width * 0.38;
+    let dx = clientX - cx;
+    let dy = clientY - cy;
+    const dist = Math.hypot(dx, dy);
+    if (dist > maxR) {
+      dx = (dx / dist) * maxR;
+      dy = (dy / dist) * maxR;
+    }
+    joyKnob.style.transform = `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0)`;
+    const nx = dx / maxR;   // right = +1
+    const ny = -dy / maxR;  // up = +1
+    const dead = 0.12;
+    input.joyThrottle = Math.abs(ny) < dead ? 0 : ny;
+    input.joySteer = Math.abs(nx) < dead ? 0 : -nx; // left = +1, right = -1
   };
-  const bindHold = (id, key, clearCruise = false) => {
-    const btn = document.getElementById(id);
-    if (!btn) return;
-    const onDown = (e) => {
-      e.preventDefault(); e.stopPropagation();
+
+  const resetJoystick = () => {
+    joyTouchId = null;
+    input.joyThrottle = 0;
+    input.joySteer = 0;
+    if (joyKnob) joyKnob.style.transform = 'translate3d(0, 0, 0)';
+  };
+
+  if (joyZone) {
+    joyZone.addEventListener('touchstart', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
       audio.init();
-      if (clearCruise && cruiseActive) setCruise(false);
-      input[key] = true;
-      btn.classList.add('pressed');
+      for (const t of e.changedTouches) {
+        if (joyTouchId === null) {
+          joyTouchId = t.identifier;
+          updateJoystick(t.clientX, t.clientY);
+          break;
+        }
+      }
+    }, { passive: false });
+
+    joyZone.addEventListener('touchmove', (e) => {
+      if (joyTouchId === null) return;
+      for (const t of e.changedTouches) {
+        if (t.identifier === joyTouchId) {
+          e.preventDefault();
+          e.stopPropagation();
+          updateJoystick(t.clientX, t.clientY);
+          break;
+        }
+      }
+    }, { passive: false });
+
+    const endJoy = (e) => {
+      for (const t of e.changedTouches) {
+        if (t.identifier === joyTouchId) { resetJoystick(); break; }
+      }
     };
-    const onUp = (e) => {
-      e.preventDefault(); e.stopPropagation();
-      input[key] = false;
-      btn.classList.remove('pressed');
-    };
-    btn.addEventListener('touchstart', onDown, { passive: false });
-    btn.addEventListener('touchend', onUp, { passive: false });
-    btn.addEventListener('touchcancel', onUp, { passive: false });
-  };
-  bindHold('touch-fwd', 'forward', true);
-  bindHold('touch-rev', 'backward', true);
-  bindHold('touch-left', 'left');
-  bindHold('touch-right', 'right');
+    joyZone.addEventListener('touchend', endJoy, { passive: true });
+    joyZone.addEventListener('touchcancel', endJoy, { passive: true });
+  }
 
   const bindTap = (id, fn) => {
     const btn = document.getElementById(id);
@@ -453,11 +490,6 @@ function bindInputs() {
       fn();
     }, { passive: false });
   };
-  bindTap('touch-cruise', () => setCruise(!cruiseActive));
-  bindTap('touch-stop', () => {
-    setCruise(false);
-    input.forward = input.backward = input.left = input.right = false;
-  });
   bindTap('touch-optic', () => tank.cycleOpticMode());
   bindTap('touch-zoom', () => tank.toggleZoom());
   bindTap('touch-view', () => tank.toggleDriverView());

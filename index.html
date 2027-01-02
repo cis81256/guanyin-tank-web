@@ -78,18 +78,14 @@
       </div>
     </div>
 
-    <!-- 手機 / 平板觸控操作層（單指滑動環視或瞄準 + 左右拇指按鈕） -->
+    <!-- 手機 / 平板觸控操作層（左側類比虛擬搖桿 + 單指滑動畫面環視或瞄準 + 右側射控鍵） -->
     <div id="mobile-controls">
-      <div class="touch-drive-cluster">
-        <button class="touch-btn" id="touch-cruise" type="button" style="font-size:10px;">定速</button>
-        <button class="touch-btn" id="touch-fwd" type="button">▲</button>
-        <div></div>
-        <button class="touch-btn" id="touch-left" type="button">◀</button>
-        <button class="touch-btn" id="touch-stop" type="button" style="font-size:11px;">停</button>
-        <button class="touch-btn" id="touch-right" type="button">▶</button>
-        <div></div>
-        <button class="touch-btn" id="touch-rev" type="button">▼</button>
-        <div></div>
+      <div class="joystick-zone" id="joystick-zone">
+        <div class="joystick-base" id="joystick-base">
+          <div class="joystick-cross-h"></div>
+          <div class="joystick-cross-v"></div>
+          <div class="joystick-knob" id="joystick-knob"></div>
+        </div>
       </div>
 
       <div class="touch-action-cluster">

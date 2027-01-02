@@ -85,40 +85,103 @@ function makeCrosswalkTexture() {
   return tex;
 }
 
-/** Iconic Taiwan blue flatbed truck (藍白小發財車) */
+/** Detailed Taiwanese commercial flatbed truck (中華菱利／藍白發財車) */
 function createBlueTruck() {
   const g = new THREE.Group();
-  const blueMat = new THREE.MeshStandardMaterial({ color: 0x1e60a8, roughness: 0.45, metalness: 0.25 });
-  const whiteMat = new THREE.MeshStandardMaterial({ color: 0xedf1f4, roughness: 0.5 });
-  const glassMat = new THREE.MeshStandardMaterial({ color: 0x1e3545, roughness: 0.15, metalness: 0.6 });
-  const wheelMat = new THREE.MeshStandardMaterial({ color: 0x1e1f20, roughness: 0.9 });
+  const blueMat = new THREE.MeshStandardMaterial({ color: 0x1d5ca8, roughness: 0.35, metalness: 0.3 });
+  const darkBlueMat = new THREE.MeshStandardMaterial({ color: 0x144178, roughness: 0.45, metalness: 0.25 });
+  const whiteMat = new THREE.MeshStandardMaterial({ color: 0xf0f3f6, roughness: 0.55 });
+  const glassMat = new THREE.MeshStandardMaterial({ color: 0x182b3a, roughness: 0.1, metalness: 0.75 });
+  const chromeMat = new THREE.MeshStandardMaterial({ color: 0xd8dee4, roughness: 0.2, metalness: 0.85 });
+  const chassisMat = new THREE.MeshStandardMaterial({ color: 0x25282c, roughness: 0.85 });
+  const tireMat = new THREE.MeshStandardMaterial({ color: 0x191a1c, roughness: 0.92 });
+  const headMat = new THREE.MeshBasicMaterial({ color: 0xfff6cc });
+  const tailMat = new THREE.MeshBasicMaterial({ color: 0xff2e2e });
+  const amberMat = new THREE.MeshBasicMaterial({ color: 0xffa61a });
+  const crateMat = new THREE.MeshStandardMaterial({ color: 0x9c784c, roughness: 0.88 });
 
-  const cab = new THREE.Mesh(new THREE.BoxGeometry(1.75, 1.45, 1.55), blueMat);
-  cab.position.set(0, 1.15, 1.35);
-  cab.castShadow = true;
-  g.add(cab);
+  // Steel chassis frame + front/rear bumpers
+  const frame = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.24, 4.35), chassisMat);
+  frame.position.set(0, 0.48, -0.05);
+  g.add(frame);
+  const fBumper = new THREE.Mesh(new THREE.BoxGeometry(1.88, 0.26, 0.24), chassisMat);
+  fBumper.position.set(0, 0.52, 2.22);
+  g.add(fBumper);
 
-  const wind = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.62, 0.08), glassMat);
-  wind.position.set(0, 1.4, 2.13);
+  // Lower cab + sloped upper cab
+  const cabLow = new THREE.Mesh(new THREE.BoxGeometry(1.82, 0.78, 1.52), blueMat);
+  cabLow.position.set(0, 0.96, 1.44);
+  cabLow.castShadow = true;
+  g.add(cabLow);
+  const cabTop = new THREE.Mesh(new THREE.BoxGeometry(1.74, 0.68, 1.24), blueMat);
+  cabTop.position.set(0, 1.66, 1.28);
+  cabTop.castShadow = true;
+  g.add(cabTop);
+
+  // Sloped windshield + side windows
+  const wind = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.58, 0.08), glassMat);
+  wind.position.set(0, 1.64, 1.94);
+  wind.rotation.x = -0.24;
   g.add(wind);
+  for (const sx of [-0.88, 0.88]) {
+    const sw = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.48, 0.75), glassMat);
+    sw.position.set(sx, 1.66, 1.32);
+    g.add(sw);
+    // Wing mirrors
+    const mirror = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.26, 0.1), chassisMat);
+    mirror.position.set(sx * 1.15, 1.55, 1.72);
+    g.add(mirror);
+  }
 
-  const bed = new THREE.Mesh(new THREE.BoxGeometry(1.85, 0.55, 2.75), blueMat);
-  bed.position.set(0, 0.9, -0.85);
-  bed.castShadow = true;
-  g.add(bed);
+  // Front grille, headlights & turn signals
+  const grille = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.26, 0.06), chromeMat);
+  grille.position.set(0, 0.98, 2.21);
+  g.add(grille);
+  for (const lx of [-0.68, 0.68]) {
+    const hl = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.18, 0.06), headMat);
+    hl.position.set(lx, 0.96, 2.21);
+    const tl = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.14, 0.06), tailMat);
+    tl.position.set(lx, 0.62, -2.28);
+    const amb = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.14, 0.06), amberMat);
+    amb.position.set(lx * 1.18, 0.96, 2.21);
+    g.add(hl, tl, amb);
+  }
 
-  const tarp = new THREE.Mesh(new THREE.BoxGeometry(1.72, 1.1, 2.5), whiteMat);
-  tarp.position.set(0, 1.65, -0.85);
-  tarp.castShadow = true;
-  g.add(tarp);
+  // Flatbed deck + side rails + white canvas cargo frame
+  const bedFloor = new THREE.Mesh(new THREE.BoxGeometry(1.94, 0.16, 2.86), darkBlueMat);
+  bedFloor.position.set(0, 0.72, -0.82);
+  bedFloor.castShadow = true;
+  g.add(bedFloor);
+  for (const sx of [-0.94, 0.94]) {
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.42, 2.86), blueMat);
+    rail.position.set(sx, 0.98, -0.82);
+    g.add(rail);
+  }
+  const tailGate = new THREE.Mesh(new THREE.BoxGeometry(1.94, 0.42, 0.08), blueMat);
+  tailGate.position.set(0, 0.98, -2.22);
+  g.add(tailGate);
 
-  const wGeo = new THREE.CylinderGeometry(0.36, 0.36, 0.26, 10);
-  wGeo.rotateZ(Math.PI / 2);
+  // Cargo: canvas canopy + crates inside
+  const canopy = new THREE.Mesh(new THREE.BoxGeometry(1.78, 1.05, 1.95), whiteMat);
+  canopy.position.set(0, 1.56, -0.45);
+  canopy.castShadow = true;
+  g.add(canopy);
+  const crate = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.65, 0.65), crateMat);
+  crate.position.set(0, 1.12, -1.8);
+  g.add(crate);
+
+  // Wheels with silver rims
+  const tireGeo = new THREE.CylinderGeometry(0.37, 0.37, 0.26, 12);
+  tireGeo.rotateZ(Math.PI / 2);
+  const rimGeo = new THREE.CylinderGeometry(0.21, 0.21, 0.28, 10);
+  rimGeo.rotateZ(Math.PI / 2);
   for (const wx of [-0.88, 0.88]) {
-    for (const wz of [-1.45, 1.35]) {
-      const w = new THREE.Mesh(wGeo, wheelMat);
-      w.position.set(wx, 0.36, wz);
-      g.add(w);
+    for (const wz of [-1.42, 1.38]) {
+      const t = new THREE.Mesh(tireGeo, tireMat);
+      t.position.set(wx, 0.37, wz);
+      const r = new THREE.Mesh(rimGeo, chromeMat);
+      r.position.set(wx, 0.37, wz);
+      g.add(t, r);
     }
   }
   return g;
@@ -195,6 +258,7 @@ export class ChunkLoader {
     this._buildTerrain(orthoTex);
     this._buildOceanAndBeach(meta);
     this._buildBridges(bridges);
+    this._buildElevatedExpressway(meta);
     this._build3DRoads(roads);
     this._buildStreetFurniture(roads);
     this._buildLighthouse(meta.lighthouse);
@@ -223,19 +287,27 @@ export class ChunkLoader {
     return this.hMin + h * (this.hMax - this.hMin);
   }
 
-  getGroundHeight(x, z) {
+  getGroundHeight(x, z, currentY = null) {
+    const raw = this._sampleHeightRaw(x, z);
+    let best = raw;
     for (const b of this.bridges) {
       const dx = x - b.cx;
       const dz = z - b.cz;
       const along = dx * b.ux + dz * b.uz;
       const across = -dx * b.uz + dz * b.ux;
       if (Math.abs(along) <= b.halfLen + 1.5 && Math.abs(across) <= b.halfW + 0.5) {
+        let deckH = b.deckY;
+        if (b.startY != null && b.endY != null) {
+          const t = THREE.MathUtils.clamp((along + b.halfLen) / (b.halfLen * 2), 0, 1);
+          deckH = THREE.MathUtils.lerp(b.startY, b.endY, t);
+        }
+        // For elevated viaduct (>3.5m high), allow driving UNDERNEATH when tank is near ground level!
+        if (b.elevated && currentY != null && currentY < deckH - 2.6) continue;
         const edgeBlend = Math.abs(along) > b.halfLen ? 1 - (Math.abs(along) - b.halfLen) / 1.5 : 1;
-        const raw = this._sampleHeightRaw(x, z);
-        return Math.max(raw, THREE.MathUtils.lerp(raw, b.deckY, edgeBlend));
+        best = Math.max(best, THREE.MathUtils.lerp(raw, deckH, edgeBlend));
       }
     }
-    return this._sampleHeightRaw(x, z);
+    return best;
   }
 
   isOnBridge(x, z) {
@@ -811,6 +883,127 @@ export class ChunkLoader {
     }
 
     this.minimapBaseCanvas = c;
+  }
+
+  /** Iconic 台61線西濱快速道路高架橋 (elevated coastal expressway + piers + gantry sign + drivable ramp) */
+  _buildElevatedExpressway(meta) {
+    const coastOffset = meta.coastOffset ?? -this.size * 0.28;
+    const deckY = 8.6;
+    const width = 18.0;
+    const len = 1850;
+    // Place viaduct parallel to the NW coastline at dCoast = +320m (between town & dunes)
+    const dViaduct = coastOffset + 320;
+    const vc = dViaduct / Math.SQRT2;
+    // Direction SW -> NE: ux = +1/sqrt2, uz = -1/sqrt2
+    const ux = Math.SQRT1_2, uz = -Math.SQRT1_2;
+
+    const concreteMat = new THREE.MeshStandardMaterial({ color: 0xa4a8a5, roughness: 0.88 });
+    const pierMat = new THREE.MeshStandardMaterial({ color: 0x8c908e, roughness: 0.9 });
+    const barrierMat = new THREE.MeshStandardMaterial({ color: 0xc2c6c2, roughness: 0.82 });
+    const poleMat = new THREE.MeshStandardMaterial({ color: 0x9aa0a6, roughness: 0.4, metalness: 0.7 });
+    const lampMat = new THREE.MeshBasicMaterial({ color: 0xfff3d0 });
+    const deckTex = makeAsphaltTexture(this.pbr?.asphaltImg || null);
+    deckTex.repeat.set(2, len / 18);
+    const deckMat = new THREE.MeshStandardMaterial({
+      map: deckTex,
+      normalMap: this.pbr?.asphaltNor || null,
+      roughness: 0.82,
+    });
+
+    const g = new THREE.Group();
+    g.position.set(vc, 0, vc);
+    g.rotation.y = Math.PI * 0.75; // local +Z aligns with SW->NE (+1/sqrt2, -1/sqrt2)
+
+    // Elevated box girder + asphalt top deck
+    const girder = new THREE.Mesh(new THREE.BoxGeometry(width - 1.2, 1.8, len), concreteMat);
+    girder.position.y = deckY - 1.05;
+    girder.castShadow = true;
+    girder.receiveShadow = true;
+    g.add(girder);
+
+    const topDeck = new THREE.Mesh(new THREE.BoxGeometry(width, 0.25, len), deckMat);
+    topDeck.position.y = deckY - 0.125;
+    topDeck.receiveShadow = true;
+    g.add(topDeck);
+
+    // Outer parapets & central Jersey barrier
+    for (const bx of [-width * 0.5 + 0.35, 0, width * 0.5 - 0.35]) {
+      const b = new THREE.Mesh(new THREE.BoxGeometry(bx === 0 ? 0.8 : 0.65, 1.05, len), barrierMat);
+      b.position.set(bx, deckY + 0.52, 0);
+      b.castShadow = true;
+      g.add(b);
+    }
+
+    // T-shaped concrete bridge piers + median highway streetlights every 48m
+    for (let z = -len * 0.46; z <= len * 0.46; z += 48) {
+      const col = new THREE.Mesh(new THREE.BoxGeometry(2.4, deckY - 1.4, 2.4), pierMat);
+      col.position.set(0, (deckY - 1.4) * 0.5, z);
+      col.castShadow = true;
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(width - 2.6, 1.2, 2.6), concreteMat);
+      cap.position.set(0, deckY - 2.2, z);
+      g.add(col, cap);
+
+      // Dual-arm expressway lamp post
+      const lp = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.15, 6.2, 6), poleMat);
+      lp.position.set(0, deckY + 3.6, z);
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.12, 0.12), poleMat);
+      arm.position.set(0, deckY + 6.6, z);
+      const l1 = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.14, 0.25), lampMat);
+      l1.position.set(-2.0, deckY + 6.5, z);
+      const l2 = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.14, 0.25), lampMat);
+      l2.position.set(2.0, deckY + 6.5, z);
+      g.add(lp, arm, l1, l2);
+    }
+
+    // Overhead Taiwan Expressway Gantry Sign (台61線 西濱快速公路 / 觀音交流道)
+    const gantry = new THREE.Group();
+    gantry.position.set(0, deckY, 20);
+    for (const gx of [-width * 0.5 + 0.5, width * 0.5 - 0.5]) {
+      const gp = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, 7.6, 8), poleMat);
+      gp.position.set(gx, 3.8, 0);
+      gantry.add(gp);
+    }
+    const gBeam = new THREE.Mesh(new THREE.BoxGeometry(width, 0.5, 0.5), poleMat);
+    gBeam.position.set(0, 7.3, 0);
+    const gSign = new THREE.Mesh(
+      new THREE.BoxGeometry(9.5, 2.8, 0.22),
+      new THREE.MeshStandardMaterial({ map: makeRoadSignTexture('台61線 西濱快速', '觀音交流道 ▲ 草漯'), roughness: 0.4 }),
+    );
+    gSign.position.set(0, 6.9, 0.25);
+    gantry.add(gBeam, gSign);
+    g.add(gantry);
+
+    this.group.add(g);
+
+    // Register elevated deck in bridges (with elevated=true so tanks can drive underneath OR on top!)
+    this.bridges.push({
+      cx: vc, cz: vc, ux, uz, halfLen: len * 0.5, halfW: width * 0.5, deckY, elevated: true, type: 'expressway',
+    });
+
+    // Drivable sloping access ramp (觀音交流道匝道) rising from ground (+1.2m) up to deckY (8.6m)
+    const rampLen = 96;
+    const rampW = 9.0;
+    const rampOffsetAcross = width * 0.5 + rampW * 0.5 - 0.5;
+    // Across normal pointing SE inland: nx = +1/sqrt2, nz = +1/sqrt2
+    const rx = vc + rampOffsetAcross * Math.SQRT1_2 + ux * 60;
+    const rz = vc + rampOffsetAcross * Math.SQRT1_2 + uz * 60;
+    const startH = this._sampleHeightRaw(rx - ux * rampLen * 0.5, rz - uz * rampLen * 0.5);
+    const rampSlope = Math.atan2(deckY - startH, rampLen);
+    const rampGroup = new THREE.Group();
+    rampGroup.position.set(rx, (startH + deckY) * 0.5, rz);
+    rampGroup.rotation.order = 'YXZ';
+    rampGroup.rotation.y = Math.PI * 0.75;
+    rampGroup.rotation.x = -rampSlope;
+    const rampDeck = new THREE.Mesh(new THREE.BoxGeometry(rampW, 0.6, rampLen), concreteMat);
+    rampDeck.castShadow = true;
+    rampDeck.receiveShadow = true;
+    rampGroup.add(rampDeck);
+    this.group.add(rampGroup);
+
+    this.bridges.push({
+      cx: rx, cz: rz, ux, uz, halfLen: rampLen * 0.5, halfW: rampW * 0.5,
+      deckY, startY: startH, endY: deckY, elevated: false, type: 'ramp',
+    });
   }
 
   _buildBridges(list) {

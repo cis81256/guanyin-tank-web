@@ -184,10 +184,31 @@ html, body, #app, #viewport {
 }
 #mobile-controls.active { display: block; }
 
-.touch-drive-cluster {
-  position: absolute; left: max(10px, env(safe-area-inset-left)); bottom: 92px;
-  display: grid; grid-template-columns: repeat(3, 44px); grid-template-rows: repeat(3, 38px);
-  gap: 4px; pointer-events: auto;
+.joystick-zone {
+  position: absolute; left: max(16px, env(safe-area-inset-left)); bottom: 92px;
+  width: 128px; height: 128px; display: flex; align-items: center; justify-content: center;
+  pointer-events: auto; touch-action: none;
+}
+.joystick-base {
+  position: relative; width: 118px; height: 118px; border-radius: 50%;
+  background: radial-gradient(circle, rgba(20, 36, 26, 0.42) 0%, rgba(10, 18, 13, 0.72) 100%);
+  border: 2px solid rgba(92, 225, 230, 0.55);
+  box-shadow: 0 0 18px rgba(0, 0, 0, 0.55), inset 0 0 14px rgba(77, 255, 136, 0.14);
+}
+.joystick-cross-h {
+  position: absolute; left: 16px; right: 16px; top: 50%; height: 1px;
+  background: rgba(110, 220, 140, 0.25); pointer-events: none;
+}
+.joystick-cross-v {
+  position: absolute; top: 16px; bottom: 16px; left: 50%; width: 1px;
+  background: rgba(110, 220, 140, 0.25); pointer-events: none;
+}
+.joystick-knob {
+  position: absolute; left: 50%; top: 50%; width: 46px; height: 46px;
+  margin-left: -23px; margin-top: -23px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, rgba(120, 255, 175, 0.92), rgba(32, 130, 74, 0.88));
+  border: 2px solid #d4ffe4; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.6);
+  pointer-events: none; will-change: transform;
 }
 .touch-action-cluster {
   position: absolute; right: max(10px, env(safe-area-inset-right)); bottom: 92px;
@@ -252,10 +273,10 @@ html, body, #app, #viewport {
 }
 
 @media (max-height: 430px) and (pointer: coarse) {
-  .touch-drive-cluster {
-    bottom: 76px; grid-template-columns: repeat(3, 38px); grid-template-rows: repeat(3, 34px);
-  }
-  .touch-action-cluster { bottom: 76px; gap: 4px; }
+  .joystick-zone { bottom: 72px; width: 108px; height: 108px; }
+  .joystick-base { width: 100px; height: 100px; }
+  .joystick-knob { width: 40px; height: 40px; margin-left: -20px; margin-top: -20px; }
+  .touch-action-cluster { bottom: 72px; gap: 4px; }
   .touch-btn-small { height: 30px; min-width: 48px; }
   .touch-btn-fire { width: 102px; height: 44px; font-size: 13px; }
 }
