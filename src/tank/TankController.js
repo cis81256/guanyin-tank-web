@@ -204,8 +204,15 @@ export class TankController {
     const targetSink = inMud ? 0.15 : 0;
     this.sink += (targetSink - this.sink) * Math.min(1, dt * 6);
     const tileY = this.googleTiles?.getGroundHeight(this.pos.x, this.pos.z);
-    const groundY = tileY != null ? tileY : this.chunk.getGroundHeight(this.pos.x, this.pos.z, this.pos.y);
-    this.pos.y = groundY - this.sink;
+    const rawGroundY = tileY != null ? tileY : this.chunk.getGroundHeight(this.pos.x, this.pos.z, this.pos.y);
+    // Smooth elevation clamp: never teleport vertically onto a bridge/ramp from the side
+    const maxStep = Math.max(0.35, Math.abs(this.speed) * dt * 0.45 + 0.15);
+    const targetY = rawGroundY - this.sink;
+    if (targetY > this.pos.y + maxStep) {
+      this.pos.y += maxStep;
+    } else {
+      this.pos.y = targetY;
+    }
 
     // Track tread marks & rear track dust/sand/mud spray (gives unmistakable moving-track feedback!)
     const moveStep = Math.abs(this.speed) * dt + Math.abs(steer) * dt * 1.4;

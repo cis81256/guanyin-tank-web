@@ -287,6 +287,24 @@ export class ChunkLoader {
     return this.hMin + h * (this.hMax - this.hMin);
   }
 
+  /** Ground height for surface roads (ignores elevated expressway viaducts & ramps so ground roads never rip upward!) */
+  _getGroundBridgeHeight(x, z) {
+    const raw = this._sampleHeightRaw(x, z);
+    let best = raw;
+    for (const b of this.bridges) {
+      if (b.elevated || b.type === 'ramp') continue;
+      const dx = x - b.cx;
+      const dz = z - b.cz;
+      const along = dx * b.ux + dz * b.uz;
+      const across = -dx * b.uz + dz * b.ux;
+      if (Math.abs(along) <= b.halfLen + 1.5 && Math.abs(across) <= b.halfW + 0.5) {
+        const edgeBlend = Math.abs(along) > b.halfLen ? 1 - (Math.abs(along) - b.halfLen) / 1.5 : 1;
+        best = Math.max(best, THREE.MathUtils.lerp(raw, b.deckY, edgeBlend));
+      }
+    }
+    return best;
+  }
+
   getGroundHeight(x, z, currentY = null) {
     const raw = this._sampleHeightRaw(x, z);
     let best = raw;
@@ -301,8 +319,8 @@ export class ChunkLoader {
           const t = THREE.MathUtils.clamp((along + b.halfLen) / (b.halfLen * 2), 0, 1);
           deckH = THREE.MathUtils.lerp(b.startY, b.endY, t);
         }
-        // For elevated viaduct (>3.5m high), allow driving UNDERNEATH when tank is near ground level!
-        if (b.elevated && currentY != null && currentY < deckH - 2.6) continue;
+        // Prevent teleporting onto ANY bridge/ramp from the side if deck is > 1.1m above current tank Y!
+        if (currentY != null && deckH > currentY + 1.1) continue;
         const edgeBlend = Math.abs(along) > b.halfLen ? 1 - (Math.abs(along) - b.halfLen) / 1.5 : 1;
         best = Math.max(best, THREE.MathUtils.lerp(raw, deckH, edgeBlend));
       }
@@ -586,8 +604,8 @@ export class ChunkLoader {
           const cz = z1 + dz * t;
           const lx = cx - rx * (w * 0.5), lz = cz - rz * (w * 0.5);
           const rxp = cx + rx * (w * 0.5), rzp = cz + rz * (w * 0.5);
-          const ly = this.getGroundHeight(lx, lz) + 0.09;
-          const ry = this.getGroundHeight(rxp, rzp) + 0.09;
+          const ly = this._getGroundBridgeHeight(lx, lz) + 0.09;
+          const ry = this._getGroundBridgeHeight(rxp, rzp) + 0.09;
           positions.push(lx, ly, lz, rxp, ry, rzp);
           uvs.push(0, (t * len) / 14, 1, (t * len) / 14);
           if (s < steps) {
@@ -611,7 +629,7 @@ export class ChunkLoader {
           const px = x1 + dx * t + rx * (w * 0.5 + 2.0);
           const pz = z1 + dz * t + rz * (w * 0.5 + 2.0);
           if (this.sampleSurface(px, pz) === 'road' || this.sampleSurface(px, pz) === 'water') continue;
-          const py = this.getGroundHeight(px, pz);
+          const py = this._getGroundBridgeHeight(px, pz);
           const pg = new THREE.Group();
           pg.position.set(px, py, pz);
           pg.rotation.y = Math.atan2(dx, dz);
@@ -768,7 +786,7 @@ export class ChunkLoader {
       const surf = this.sampleSurface(x, z);
       if (surf === 'road' || surf === 'water' || surf === 'sand') continue;
       if (isBlocked(x, z, 2.5)) continue;
-      const y = this.getGroundHeight(x, z);
+      const y = this._getGroundBridgeHeight(x, z);
       const sc = surf === 'mud' ? (0.8 + rand() * 0.55) : (0.95 + rand() * 0.9);
       pos.set(x, y - 0.04, z);
       quat.setFromAxisAngle(up, rand() * Math.PI);
@@ -805,7 +823,7 @@ export class ChunkLoader {
       if (surf !== 'grass' && Math.abs(x) < this.size * 0.36 && Math.abs(z) < this.size * 0.36) continue;
       if (surf === 'road' || surf === 'water' || surf === 'sand') continue;
       if (isBlocked(x, z, 7)) continue;
-      const y = this.getGroundHeight(x, z);
+      const y = this._getGroundBridgeHeight(x, z);
       const sc = 0.78 + rand() * 0.65;
       const tg = new THREE.Group();
       tg.position.set(x, y - 0.1, z);
