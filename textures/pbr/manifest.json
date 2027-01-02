@@ -1,0 +1,22 @@
+{
+  "asphalt": {
+    "asset": "asphalt_02",
+    "license": "CC0",
+    "source": "https://polyhaven.com/a/asphalt_02"
+  },
+  "mud": {
+    "asset": "brown_mud_02",
+    "license": "CC0",
+    "source": "https://polyhaven.com/a/brown_mud_02"
+  },
+  "sand": {
+    "asset": "sand_01",
+    "license": "CC0",
+    "source": "https://polyhaven.com/a/sand_01"
+  },
+  "grass": {
+    "asset": "aerial_grass_rock",
+    "license": "CC0",
+    "source": "https://polyhaven.com/a/aerial_grass_rock"
+  }
+}

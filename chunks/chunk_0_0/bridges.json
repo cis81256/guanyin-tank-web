@@ -1,0 +1,171 @@
+[
+  {
+    "start": [
+      -593.3,
+      970.4
+    ],
+    "end": [
+      -575.3,
+      969.0
+    ],
+    "width": 11.7,
+    "deck_height": 1.05,
+    "type": "culvert"
+  },
+  {
+    "start": [
+      75.2,
+      -593.3
+    ],
+    "end": [
+      63.0,
+      -580.1
+    ],
+    "width": 11.7,
+    "deck_height": 1.05,
+    "type": "culvert"
+  },
+  {
+    "start": [
+      86.3,
+      -558.2
+    ],
+    "end": [
+      98.9,
+      -571.1
+    ],
+    "width": 11.7,
+    "deck_height": 1.05,
+    "type": "culvert"
+  },
+  {
+    "start": [
+      217.2,
+      404.3
+    ],
+    "end": [
+      199.9,
+      381.3
+    ],
+    "width": 9.2,
+    "deck_height": 1.35,
+    "type": "bridge"
+  },
+  {
+    "start": [
+      -239.5,
+      -263.6
+    ],
+    "end": [
+      -259.8,
+      -243.2
+    ],
+    "width": 11.7,
+    "deck_height": 1.35,
+    "type": "bridge"
+  },
+  {
+    "start": [
+      -284.8,
+      -219.6
+    ],
+    "end": [
+      -298.3,
+      -207.7
+    ],
+    "width": 11.7,
+    "deck_height": 1.05,
+    "type": "culvert"
+  },
+  {
+    "start": [
+      -247.5,
+      -218.0
+    ],
+    "end": [
+      -226.3,
+      -237.5
+    ],
+    "width": 11.7,
+    "deck_height": 1.35,
+    "type": "bridge"
+  },
+  {
+    "start": [
+      -335.7,
+      -136.9
+    ],
+    "end": [
+      -322.4,
+      -149.1
+    ],
+    "width": 11.7,
+    "deck_height": 1.05,
+    "type": "culvert"
+  },
+  {
+    "start": [
+      -613.2,
+      812.1
+    ],
+    "end": [
+      -597.1,
+      804.0
+    ],
+    "width": 11.7,
+    "deck_height": 1.05,
+    "type": "culvert"
+  },
+  {
+    "start": [
+      603.0,
+      652.0
+    ],
+    "end": [
+      629.0,
+      664.4
+    ],
+    "width": 11.7,
+    "deck_height": 1.35,
+    "type": "bridge"
+  },
+  {
+    "start": [
+      3.4,
+      445.4
+    ],
+    "end": [
+      -18.9,
+      463.7
+    ],
+    "width": 9.2,
+    "deck_height": 1.35,
+    "type": "bridge"
+  },
+  {
+    "start": [
+      577.2,
+      807.1
+    ],
+    "end": [
+      554.4,
+      824.7
+    ],
+    "width": 9.2,
+    "deck_height": 1.35,
+    "type": "bridge"
+  },
+  {
+    "start": [
+      901.2,
+      -14.7
+    ],
+    "end": [
+      906.3,
+      -32.0
+    ],
+    "width": 9.2,
+    "deck_height": 1.05,
+    "type": "culvert"
+  }
+]

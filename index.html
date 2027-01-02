@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>桃園觀音 3D 雙人戰車模擬器 — Guanyin Tank Web MVP</title>
+  <script type="module" crossorigin src="./assets/index-DtY9kycq.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-CKjXci3O.css">
+</head>
+<body>
+  <div id="app">
+    <div id="viewport"></div>
+
+    <!-- 駕駛第一視角：前裝甲潛望鏡狹縫遮罩 -->
+    <div id="periscope-overlay" class="hidden">
+      <div class="periscope-slit">
+        <div class="periscope-tag">DRIVER PERISCOPE // 潛望鏡視角</div>
+      </div>
+    </div>
+
+    <!-- 射擊士 CM-11 三鏡光學分劃畫布（GPS 白晝 / CVTTS 熱像 / GAS 管狀鏡） -->
+    <canvas id="gunner-hud-canvas" class="hidden"></canvas>
+
+    <!-- 頂部狀態列 -->
+    <div id="top-hud">
+      <div class="hud-pill" id="hud-role">Co-op 協作 · 駕駛兵</div>
+      <div class="hud-pill" id="hud-targets">剩餘標靶 7/7</div>
+      <div class="hud-pill hidden" id="pvp-hp-wrap">本車 HP <strong id="pvp-hp-val">100%</strong></div>
+      <div class="hud-pill timer-pill" id="hud-timer">00:00 自由</div>
+      <div class="hud-pill net-pill" id="net-status">本機模式</div>
+      <button class="hud-btn" id="btn-google-3d" type="button">🗺 觀音OSM / 切政府3D</button>
+      <button class="hud-btn" id="btn-sky-time" type="button">☀ 正午</button>
+      <button class="hud-btn" id="btn-switch-role" type="button">切換角色 (Tab)</button>
+      <button class="hud-btn" id="btn-finish-now" type="button">立即結算</button>
+      <button class="hud-btn" id="btn-mute" type="button">🔊 音效</button>
+    </div>
+
+    <!-- 泥濘警告 -->
+    <div id="mud-alert" class="hidden">⚠ 進入觀音農田泥濘區：車速降至 40% · 加速度減半</div>
+
+    <!-- 右上角小地圖 -->
+    <div id="minimap-box">
+      <div class="panel-title">GUANYIN COAST 2.4KM (車頭朝上)</div>
+      <canvas id="minimap-canvas" width="160" height="160"></canvas>
+    </div>
+
+    <!-- 底部雙角色專屬儀表 -->
+    <div id="bottom-hud">
+      <div class="hud-panel" id="driver-panel">
+        <div class="panel-title">DRIVER // 駕駛儀表 (WASD · 右鍵環視)</div>
+        <div class="driver-row">
+          <div class="speed-box">
+            <span id="hud-speed">0.0</span><small>km/h</small>
+            <div class="rpm-track"><div id="hud-rpm-bar"></div></div>
+          </div>
+          <canvas id="compass-canvas" width="84" height="84"></canvas>
+          <div class="driver-meta">
+            <div id="hud-surface" class="surface-pill surf-road">柏油路 (100%)</div>
+            <button class="hud-btn" id="btn-driver-view" type="button">視角：第三視角 (V)</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="hud-panel" id="gunner-panel">
+        <div class="panel-title">GUNNER // 三鏡光學 (F1/F2/F3 · Z倍率 · T極性) & 彈種</div>
+        <div class="ammo-row" id="optic-row" style="margin-bottom:4px;">
+          <button type="button" class="ammo-btn active" data-optic="DAY">DAY 白晝</button>
+          <button type="button" class="ammo-btn" data-optic="CVTTS">CVTTS 熱像</button>
+          <button type="button" class="ammo-btn" data-optic="GAS">GAS 管狀</button>
+          <button type="button" class="ammo-btn" id="btn-optic-zoom">3X</button>
+          <button type="button" class="ammo-btn" id="btn-optic-pol">W-HOT</button>
+        </div>
+        <div class="ammo-row" id="ammo-row">
+          <button type="button" class="ammo-btn active" data-ammo="APFSDS">[1] APFSDS</button>
+          <button type="button" class="ammo-btn" data-ammo="HEAT">[2] HEAT</button>
+          <button type="button" class="ammo-btn" data-ammo="HE">[3] HE</button>
+        </div>
+        <div class="reload-track"><div id="reload-fill"></div></div>
+        <div id="reload-text" class="reload-label">READY · APFSDS 穿甲</div>
+      </div>
+    </div>
+
+    <!-- 手機 / 平板觸控操作層（左側類比虛擬搖桿 + 單指滑動畫面環視或瞄準 + 右側射控鍵） -->
+    <div id="mobile-controls">
+      <div class="joystick-zone" id="joystick-zone">
+        <div class="joystick-base" id="joystick-base">
+          <div class="joystick-cross-h"></div>
+          <div class="joystick-cross-v"></div>
+          <div class="joystick-knob" id="joystick-knob"></div>
+        </div>
+      </div>
+
+      <div class="touch-action-cluster">
+        <div class="touch-sub-row">
+          <button class="touch-btn touch-btn-small" id="touch-optic" type="button">三鏡</button>
+          <button class="touch-btn touch-btn-small" id="touch-zoom" type="button">倍率</button>
+        </div>
+        <div class="touch-sub-row">
+          <button class="touch-btn touch-btn-small" id="touch-view" type="button">視角</button>
+          <button class="touch-btn touch-btn-small" id="touch-role" type="button">換席</button>
+        </div>
+        <button class="touch-btn touch-btn-fire" id="touch-fire" type="button">FIRE 開火</button>
+      </div>
+    </div>
+
+    <!-- 開局大廳 -->
+    <div id="lobby-overlay" class="modal-overlay">
+      <div class="lobby-card">
+        <div class="tag">TAOYUAN GUANYIN COAST // 2.4KM × 2.4KM OPEN WORLD</div>
+        <h1>桃園觀音全區海陸戰車模擬器</h1>
+        <p class="desc">
+          涵蓋觀音農田聚落、台15線／台61線西濱、白沙岬燈塔、草漯沙丘、10 座濱海風機、消波塊、觀音海灘與台灣海峽海浪！無秒數限制，開戰車一路從市區衝到沙灘涉水反登陸。
+        </p>
+
+        <div class="lobby-grid">
+          <label>
+            遊戲模式
+            <select id="sel-mode">
+              <option value="coop">雙人協作 Co-op（同車清除標靶）</option>
+              <option value="pvp">雙人對戰 PvP（各自控車對抗）</option>
+            </select>
+          </label>
+          <label>
+            初始角色
+            <select id="sel-role">
+              <option value="driver">P1 駕駛兵（WASD + V 視角）</option>
+              <option value="gunner">P2 射擊士（滑鼠瞄準 + 1/2/3 彈種）</option>
+            </select>
+          </label>
+          <label>
+            連線方式
+            <select id="sel-net">
+              <option value="broadcast">同機雙分頁連線 (BroadcastChannel)</option>
+              <option value="solo">單人本機測試 (Tab 隨時切換角色)</option>
+              <option value="peer_host">跨裝置 PeerJS — 建立房間</option>
+              <option value="peer_join">跨裝置 PeerJS — 加入房間</option>
+            </select>
+          </label>
+          <label>
+            房間代碼
+            <input id="inp-room" type="text" value="guanyin01" />
+          </label>
+          <label style="grid-column: 1 / -1;">
+            Google Photorealistic 3D Tiles API Key（選填，留空則自動使用真實 OSM 觀音地圖）
+            <input id="inp-gkey" type="password" placeholder="貼上 Map Tiles API Key 可一鍵切換 Google 真實 3D 觀音街景" />
+          </label>
+        </div>
+
+        <button id="btn-start-game" class="primary-btn" type="button">啟動戰車引擎 · 進入觀音戰場</button>
+      </div>
+    </div>
+
+    <!-- 9:16 深色戰術 HUD 結算戰績卡 -->
+    <div id="result-overlay" class="modal-overlay hidden">
+      <div class="result-wrapper">
+        <div id="result-card" class="result-card-9x16">
+          <div class="res-header">
+            <span class="tag">GUANYIN ARMOR OPS // DEBRIEF</span>
+            <span id="res-score" class="res-score-pill">92 / 100</span>
+          </div>
+
+          <div class="res-rank-row">
+            <div id="res-rank" class="res-rank-letter">S</div>
+            <div>
+              <div id="res-title" class="res-title">迅雷王牌車組</div>
+              <div id="res-badges" class="res-badges"></div>
+            </div>
+          </div>
+
+          <p id="res-comment" class="res-comment"></p>
+
+          <div id="res-metrics" class="res-metrics"></div>
+
+          <div class="res-recruit-box">
+            <canvas id="res-qr" width="96" height="96"></canvas>
+            <div class="res-recruit-info">
+              <div class="tag">ARMORED CORPS RECRUITMENT</div>
+              <div class="res-recruit-sub">掃描 QR Code 或點擊下方按鈕，探索裝甲部隊實車與招募資訊</div>
+              <a id="res-cta" class="cta-btn" href="https://rdrc.mnd.gov.tw/" target="_blank" rel="noopener">預約實車體驗 / 了解招募</a>
+            </div>
+          </div>
+        </div>
+
+        <div class="result-actions">
+          <button id="btn-download-card" class="primary-btn" type="button">一鍵下載 9:16 戰績圖</button>
+          <button id="btn-restart-match" class="hud-btn" type="button">再戰一場</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>
